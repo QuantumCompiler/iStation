@@ -92,7 +92,7 @@ Then the repository takes the layout and procedure of the user's Apogee reposito
 
 - [ ] **The real-clock session test** measures the debug interpreter, not the pace. In `swift test`'s build a frame of its BIOS costs 41.5 ms of the 16.7 ms it is given, so 48 burners fail its floor 5 of 5, and an unpaced loop passes its ceiling. The fix: a BIOS idling in ROM (8.3 ms a frame), the ceiling kept and the floor dropped, and a loaded twin as the fixture ([M3](../../backlog/darwin/maintenance/real-clock-session-test.md)).
 
-- [ ] **The personal build's frame rate.** Every module compiles at `-Onone`, so the macOS personal app runs a console looping in RAM at 18 frames a second, 10–11 M instructions a second (measured in the app, 2026-11-29). Optimizing only the cores in the debug configuration gives it 60 and 34 M; a core's locals are then optimized out in LLDB. Whether to take that is the user's call ([M4](../../backlog/darwin/maintenance/personal-build-frame-rate.md)).
+- [ ] **The personal build's frame rate.** Every module compiles at `-Onone`, so the macOS personal app runs a console looping in RAM at 18 frames a second, 10–11 M instructions a second (measured in the app, 2026-11-29). Optimizing only the cores in the debug configuration gives it 60 and 34 M; a core's locals are then optimized out in LLDB. The user's call, 2026-11-29: optimize them ([M4](../../backlog/darwin/maintenance/personal-build-frame-rate.md)).
 
 M1 and M2 were the library app's, and retired with it.
 

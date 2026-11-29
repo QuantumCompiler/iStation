@@ -56,6 +56,7 @@ See [M3](real-clock-session-test.md).
 - **No user data is at stake.**
 
 **Core constraint(s).**
+- **The cores are optimized in the personal build** (the user's call, 2026-11-29): `-O` in the debug configuration, for every build path.
 - **The personal routine stays what ADR 0026 §1–2 makes it:** the Debug configuration, with `PERSONAL_BUILD`, `get-task-allow` so LLDB and Frida attach, and JIT. Only the cores' optimization changes.
 - **The App Store routine is untouched:** its flags, binaries and entitlements stay as they are.
 - **Settings and defaults:** the setting lives in `lib/src/darwin/Package.swift`, which every build path reads: Xcode, `swift test`, `lib/scripts/cicd.sh` and the tools by path. It needs no environment variable or local file that a fresh clone lacks.
@@ -81,11 +82,9 @@ See [M3](real-clock-session-test.md).
 **Decisions made** (dated):
 - 2026-11-29: the personal build's console runs at 18 frames a second because every package module compiles at `-Onone`. The instruction counter adds 56% there and nothing optimized; dropping it alone reaches at most 39. (the investigation's finding, measured)
 - 2026-11-29: optimizing only the cores in the debug configuration gives the personal app 60 frames a second and 34 M instructions a second. It loses the cores' locals in LLDB while their breakpoints still stop. (the investigation's finding, measured)
+- 2026-11-29: the personal build optimizes the cores. The console runs at full speed in every live pass, and a core's locals read "optimized out" in LLDB until a developer flips them back for a session. (the user's call)
 
 **Open calls:**
-- [user] Should the personal build optimize the cores? What each costs:
-  - **Optimize them (recommended):** the console at full speed in every live pass. A core's locals read "optimized out" in LLDB until the developer flips them back for a session.
-  - **Keep `-Onone`:** every core local readable in LLDB, and the console at 18 frames a second.
 - [default: `BusinessR3000A` and `BusinessPS1`, every module `derivedFrom:` a reference, and not `session`] Which modules. Adding `BusinessSession` would also specialize the counter; that is unmeasured, and 6.3 ms a frame already leaves 10 ms to spare.
 - [default: a new ADR, "The cores are optimized in every build", enforced by `ProjectRulesTests`] Where the rule lives. The personal routine's definition in ADR 0026 is otherwise unchanged.
 - [default: DEVELOPER.md names the one line to change for a session spent stepping through a core, never committed] The way back for debugging a core. No environment variable: Xcode's manifest evaluation doesn't see a shell's environment.
