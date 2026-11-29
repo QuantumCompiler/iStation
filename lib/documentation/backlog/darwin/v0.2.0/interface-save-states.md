@@ -4,7 +4,7 @@
 - the CPU and its coprocessors;
 - RAM and the memory map;
 - the interrupt controller, timers and DMA;
-- the GPU and VRAM (6b's split);
+- the GPU and VRAM (8a);
 - the CD-ROM drive (6d's split);
 - the ports and cards (6e, 6f);
 - the GTE, SPU and MDEC (ROADMAP v0.2.0's second line).
