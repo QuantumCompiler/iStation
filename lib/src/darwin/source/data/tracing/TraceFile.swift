@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import Foundation
 
 /// What a trace records: one record per instruction, or one per frame.
@@ -268,3 +269,4 @@ public final class TraceReader {
         bytes.withUnsafeBytes { Integer(littleEndian: $0.loadUnaligned(fromByteOffset: index, as: Integer.self)) }
     }
 }
+#endif

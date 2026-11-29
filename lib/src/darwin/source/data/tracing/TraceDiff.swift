@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import Foundation
 
 /// Where two traces first differ, and in which fields.
@@ -20,14 +21,25 @@ public struct TraceDivergence: Equatable, Sendable {
 public enum TraceDiff {
     /// Compares every field of every record in order. `ignoringCycles` skips cycle counts where two
     /// consoles' timings are known to differ: only v0.0.1's gate does, against ProjectPSX's instructions.
+    /// Run in a task that is cancelled — the Tools pane's Compare, a new trace chosen meanwhile — it
+    /// throws `CancellationError`, checked every `cancellationInterval` records from the first, so a
+    /// trace of gigabytes stops within a few thousand; outside a task it reads to the end.
     public static func firstDivergence(_ left: URL, _ right: URL, ignoringCycles: Bool = false) throws -> TraceDivergence? {
+        try firstDivergence(left, right, ignoringCycles: ignoringCycles) { _ in }
+    }
+
+    /// `firstDivergence(_:_:ignoringCycles:)`, telling `read` the place of each pair of records it reads,
+    /// as it reads them: the tests' way to cancel a comparison part-way through its traces.
+    static func firstDivergence(_ left: URL, _ right: URL, ignoringCycles: Bool, read: (Int) -> Void) throws -> TraceDivergence? {
         let leftReader = try TraceReader(url: left)
         let rightReader = try TraceReader(url: right)
         guard leftReader.header.granularity == rightReader.header.granularity else { throw TraceError.granularityMismatch }
         var index = 0
         while true {
+            if index % cancellationInterval == 0 { try Task.checkCancellation() }
             let a = try leftReader.next()
             let b = try rightReader.next()
+            read(index)
             switch (a, b) {
             case (nil, nil):
                 return nil
@@ -40,6 +52,10 @@ public enum TraceDiff {
             index += 1
         }
     }
+
+    /// How many records a comparison reads between its looks at its task's cancellation: often enough to
+    /// stop at once, seldom enough to cost nothing beside reading.
+    public static let cancellationInterval = 4096
 
     /// The names of the fields in which two records differ; empty when they match.
     public static func differingFields(_ a: TraceRecord, _ b: TraceRecord, ignoringCycles: Bool = false) -> [String] {
@@ -73,3 +89,4 @@ public enum TraceDiff {
         return fields
     }
 }
+#endif

@@ -16,6 +16,12 @@
 //
 // The BIOS is the caller's — the user's own dump, or an image built in code — and is never copied.
 
+// TraceKit compiles only into personal builds and the builds that ask for it (ADR 0026): without
+// PERSONAL_BUILD (a debug build) or TRACEKIT, DataTracing is empty, and this says so first.
+#if !(PERSONAL_BUILD || TRACEKIT)
+#error("istation-run needs TraceKit, which a release build compiles only with -Xswiftc -DTRACEKIT: swift build -c release -Xswiftc -DTRACEKIT")
+#endif
+
 import BusinessPS1
 import BusinessR3000A
 import DataTracing

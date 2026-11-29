@@ -193,6 +193,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "PresentationToolsTests"
+               BuildableName = "PresentationToolsTests"
+               BlueprintName = "PresentationToolsTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "ArchitectureTests"
                BuildableName = "ArchitectureTests"
                BlueprintName = "ArchitectureTests"

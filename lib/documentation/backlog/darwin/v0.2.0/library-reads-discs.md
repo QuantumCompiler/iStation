@@ -9,7 +9,7 @@
 
 **Core constraint(s).**
 - No disc image or game in the repository: fixtures in memory.
-- `library.json` gains console and serial as defaulted fields; a library written by v0.1.0 keeps loading, from its recorded fixture ([ADR 0016](../../../adrs/darwin/two-build-routines-and-a-fresh-start.md) §5).
+- `library.json` gains console and serial as defaulted fields; a library written by v0.1.0 keeps loading, from its recorded fixture ([ADR 0026](../../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) §5).
 - View-models import no UI toolkit.
 
 **Seam + files.**

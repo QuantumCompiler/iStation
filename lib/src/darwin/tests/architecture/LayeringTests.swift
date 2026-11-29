@@ -146,25 +146,81 @@ import Testing
     func presentationModulesHaveTheMVVMShape() {
         var violations = Violations()
         for module in map.modules(in: "presentation") {
-            let root = Repository.package.appendingPathComponent(module.sourcePath)
-            let isStyles = module.name == "Styles"
-            let admitted: Set<String> = isStyles ? ["Components", "Models", "Previews"] : ["Views", "ViewModels", "Components", "Models", "Previews", "Debug"]
-            let directories = Repository.subdirectories(of: root)
-            for directory in directories where !admitted.contains(directory) {
-                violations.add("MVVM shape", "\(module.sourcePath)/\(directory)", "is not an admitted directory (\(admitted.sorted().joined(separator: ", ")))")
-            }
-            for directory in directories where Repository.swiftFiles(under: "\(module.sourcePath)/\(directory)").isEmpty {
-                violations.add("MVVM shape", "\(module.sourcePath)/\(directory)", "is empty")
-            }
-            guard !isStyles else { continue }
-            for required in ["Views", "ViewModels"] where !directories.contains(required) {
-                violations.add("MVVM shape", module.sourcePath, "has no \(required)/")
-            }
-            for file in Repository.swiftFiles(under: module.sourcePath) where file.path.split(separator: "/").count == 4 {
-                violations.add("MVVM shape", file.path, "sits at the module root, outside Views/ and ViewModels/")
-            }
+            violations.add(Self.mvvmShapeViolations(
+                of: module,
+                subdirectories: { Repository.subdirectories(of: Repository.package.appendingPathComponent($0)) },
+                swiftFiles: { Repository.swiftFiles(under: $0).map(\.path) }
+            ))
         }
         #expect(violations.isEmpty, "\(violations.report)")
+    }
+
+    /// What breaks `module`'s MVVM shape (ADR 0023), its folders listed by `subdirectories` and its Swift
+    /// files by `swiftFiles`, each given a path relative to the package. Every module but `styles` has
+    /// `Views/` and `ViewModels/`, with `Components/`, `Models/`, `Previews/` and `Debug/` as files need
+    /// them, and no file at its root. A personal-only module — every file in its `Debug/`, as `tools`
+    /// is (ADR 0026) — takes that shape inside `Debug/` instead: nothing beside it, its `Views/` and
+    /// `ViewModels/` in it, and no file at its root either.
+    static func mvvmShapeViolations(of module: MapModule, subdirectories: (String) -> [String], swiftFiles: (String) -> [String]) -> Violations {
+        var violations = Violations()
+        let isStyles = module.name == "Styles"
+        let isPersonalOnly = !isStyles && subdirectories(module.sourcePath) == ["Debug"]
+        let shapePath = isPersonalOnly ? module.sourcePath + "/Debug" : module.sourcePath
+        let admitted: Set<String> = isStyles ? ["Components", "Models", "Previews"]
+            : isPersonalOnly ? ["Views", "ViewModels", "Components", "Models", "Previews"]
+            : ["Views", "ViewModels", "Components", "Models", "Previews", "Debug"]
+        let directories = subdirectories(shapePath)
+        for directory in directories where !admitted.contains(directory) {
+            violations.add("MVVM shape", "\(shapePath)/\(directory)", "is not an admitted directory (\(admitted.sorted().joined(separator: ", ")))")
+        }
+        for directory in directories where swiftFiles("\(shapePath)/\(directory)").isEmpty {
+            violations.add("MVVM shape", "\(shapePath)/\(directory)", "is empty")
+        }
+        guard !isStyles else { return violations }
+        for required in ["Views", "ViewModels"] where !directories.contains(required) {
+            violations.add("MVVM shape", shapePath, "has no \(required)/")
+        }
+        let rootDepth = module.sourcePath.split(separator: "/").count + 1
+        for path in swiftFiles(module.sourcePath) {
+            let depth = path.split(separator: "/").count
+            if depth == rootDepth {
+                violations.add("MVVM shape", path, "sits at the module root, outside Views/ and ViewModels/")
+            } else if isPersonalOnly && depth == rootDepth + 1 {
+                violations.add("MVVM shape", path, "sits at Debug/'s root, outside Views/ and ViewModels/")
+            }
+        }
+        return violations
+    }
+
+    @Test("The shape check takes a personal-only module's shape inside Debug/, and fails on its planted violations")
+    func theShapeCheckCatchesItsViolations() {
+        let module = MapModule(layer: "presentation", name: "Planted", uses: [], testSupport: [], derivedFrom: "none")
+        let root = module.sourcePath
+        /// The violations of a module laid out as `files`, its folders those the files sit in, and `empty` besides.
+        func violations(_ files: [String], empty: [String] = []) -> [String] {
+            let paths = files.map { "\(root)/\($0)" }
+            let folders = Set(paths.flatMap { path in
+                let parts = path.split(separator: "/").dropLast()
+                return (1...parts.count).map { parts.prefix($0).joined(separator: "/") }
+            } + empty.map { "\(root)/\($0)" })
+            return Self.mvvmShapeViolations(
+                of: module,
+                subdirectories: { folder in
+                    folders.filter { $0.hasPrefix(folder + "/") && !$0.dropFirst(folder.count + 1).contains("/") }
+                        .map { String($0.dropFirst(folder.count + 1)) }.sorted()
+                },
+                swiftFiles: { folder in paths.filter { $0.hasPrefix(folder + "/") } }
+            ).lines
+        }
+        let personal = ["Debug/Views/V.swift", "Debug/ViewModels/M.swift", "Debug/Models/D.swift", "Debug/Previews/P.swift"]
+        #expect(violations(personal).isEmpty)
+        #expect(violations(["Views/V.swift", "ViewModels/M.swift", "Debug/D.swift"]).isEmpty, "a module's own Debug/ beside its Views/ is as it was")
+        #expect(violations(["Debug/Views/V.swift", "Debug/Models/D.swift"]) == ["[MVVM shape] \(root)/Debug: has no ViewModels/"])
+        #expect(violations(personal + ["Debug/Loose.swift"]) == ["[MVVM shape] \(root)/Debug/Loose.swift: sits at Debug/'s root, outside Views/ and ViewModels/"])
+        #expect(violations(personal + ["Debug/Debug/Twice.swift"]).contains { $0.contains("\(root)/Debug/Debug: is not an admitted directory") })
+        #expect(violations(personal, empty: ["Debug/Components"]) == ["[MVVM shape] \(root)/Debug/Components: is empty"])
+        #expect(violations(["Views/V.swift", "ViewModels/M.swift", "Loose.swift"]) == ["[MVVM shape] \(root)/Loose.swift: sits at the module root, outside Views/ and ViewModels/"])
+        #expect(violations(personal + ["Views/V.swift"]).isEmpty == false, "beside Debug/, a Views/ makes it a module of the usual shape, which needs its ViewModels/")
     }
 
     @Test("styles depends on no sibling Presentation module")
@@ -218,12 +274,42 @@ import Testing
                 if file.text.contains("#Preview") && !file.text.contains("#if DEBUG") {
                     violations.add("preview not debug-only", file.path, "has #Preview outside #if DEBUG")
                 }
-                if file.isInside("Previews") && file.lines.first(where: { !$0.isEmpty && !$0.hasPrefix("//") }) != "#if DEBUG" {
-                    violations.add("preview not debug-only", file.path, "does not open with #if DEBUG")
+                if let problem = Self.previewsOpeningViolation(file) {
+                    violations.add("preview not debug-only", file.path, problem)
                 }
             }
         }
         #expect(violations.isEmpty, "\(violations.report)")
+    }
+
+    /// What keeps a file in `Previews/` from being debug-only: its first line that is neither empty nor a
+    /// `//` comment isn't `#if DEBUG` — or, in a `Debug/`, whose files open with `#if PERSONAL_BUILD`
+    /// (ADR 0026), its first two such lines aren't `#if PERSONAL_BUILD` then `#if DEBUG`. Nil when it holds,
+    /// and for a file outside `Previews/`.
+    static func previewsOpeningViolation(_ file: SourceFile) -> String? {
+        guard file.isInside("Previews") else { return nil }
+        let code = file.lines.filter { !$0.isEmpty && !$0.hasPrefix("//") }
+        if file.isInside("Debug") {
+            return Array(code.prefix(2)) == ["#if PERSONAL_BUILD", "#if DEBUG"] ? nil : "does not open with #if PERSONAL_BUILD, then #if DEBUG"
+        }
+        return code.first == "#if DEBUG" ? nil : "does not open with #if DEBUG"
+    }
+
+    @Test("The previews' opening check fails on preview support that isn't debug-only, in a Debug/ too")
+    func thePreviewsCheckCatchesItsViolations() {
+        let header = "// SPDX-License-Identifier: MIT\n// SPDX-FileCopyrightText: 2026 iStation contributors\n\n"
+        func file(_ path: String, _ body: String) -> SourceFile {
+            SourceFile(path: path, text: header + body + "\nenum PreviewPlanted {}\n#endif\n")
+        }
+        let plain = "source/presentation/planted/Previews/PreviewPlanted.swift"
+        let personal = "source/presentation/planted/Debug/Previews/PreviewPlanted.swift"
+        #expect(Self.previewsOpeningViolation(file(plain, "#if DEBUG")) == nil)
+        #expect(Self.previewsOpeningViolation(file(plain, "#if PERSONAL_BUILD")) == "does not open with #if DEBUG")
+        #expect(Self.previewsOpeningViolation(file(personal, "#if PERSONAL_BUILD\n#if DEBUG")) == nil)
+        #expect(Self.previewsOpeningViolation(file(personal, "#if DEBUG")) == "does not open with #if PERSONAL_BUILD, then #if DEBUG")
+        #expect(Self.previewsOpeningViolation(file(personal, "#if PERSONAL_BUILD\nimport SwiftUI\n#if DEBUG")) == "does not open with #if PERSONAL_BUILD, then #if DEBUG")
+        #expect(Self.previewsOpeningViolation(file(personal, "#if PERSONAL_BUILD")) == "does not open with #if PERSONAL_BUILD, then #if DEBUG")
+        #expect(Self.previewsOpeningViolation(file("source/presentation/planted/Debug/Views/V.swift", "#if PERSONAL_BUILD")) == nil)
     }
 
     @Test("Tests obey the layer law: a test imports only its module, that module's edges and its declared support")

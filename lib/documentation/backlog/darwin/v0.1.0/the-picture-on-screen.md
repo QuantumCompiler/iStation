@@ -8,7 +8,7 @@
 
 **Core constraint(s).**
 - Visuals from `styles` (5a); view-models import no UI toolkit (the scale and shape are states the view maps).
-- The VRAM tab is personal-only, under `#if PERSONAL_BUILD` ([ADR 0016](../../../adrs/darwin/two-build-routines-and-a-fresh-start.md)).
+- The VRAM tab is personal-only, under `#if PERSONAL_BUILD` ([ADR 0026](../../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md)).
 - Under the App Sandbox the App Store build reads only files the user chose (`apps/macos/AppStore.entitlements:6`), so screenshots stay in its container, and its entitlements gain nothing for them. The app target resolves the Screenshots folder in its own container and hands the player the URL: nothing in the package reaches the home folder (`noRealHome`).
 
 **Seam + files.**

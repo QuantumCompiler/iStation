@@ -229,8 +229,8 @@ extension Shortcut {
     public static let memoryCards = Shortcut("memoryCards", .library, "Memory Cards", .character("5"), .command, .menuItem(.console), item: "5k", isOn: false)
     /// The BIOS (⌘6), the Console menu's.
     public static let bios = Shortcut("bios", .library, "BIOS", .character("6"), .command, .menuItem(.console), item: "5d", isOn: true)
-    /// The Tools pane (⌘7), the Tools menu's, in personal builds.
-    public static let tools = Shortcut("tools", .library, "Tools (personal build)", .character("7"), .command, .menuItem(.tools), item: "5f", isOn: false, isPersonal: true)
+    /// The Tools pane (⌘7), the Tools menu's first item, which brings the menu, in personal builds.
+    public static let tools = Shortcut("tools", .library, "Tools (personal build)", .character("7"), .command, .menuItem(.tools), item: "5f", isOn: true, isPersonal: true)
     /// Show or hide the sidebar (⌃⌘S), the View menu's.
     public static let sidebar = Shortcut("sidebar", .library, "Show or hide the sidebar", .character("s"), [.control, .command], .menuItem(.view), item: "5d", isOn: true)
     /// Show or hide Game info (⌘I), the View menu's.
@@ -257,7 +257,7 @@ extension Shortcut {
     /// Enter or Exit Full Screen (⌃⌘F), the View menu's, where the system puts its own.
     public static let fullScreen = Shortcut("fullScreen", .playing, "Full screen", .character("f"), [.control, .command], .menuItem(.view), item: "5b", isOn: true)
     /// The debug drawer (⌥⌘D), the Tools menu's, in personal builds.
-    public static let debugDrawer = Shortcut("debugDrawer", .playing, "Debug drawer (personal build)", .character("d"), [.option, .command], .menuItem(.tools), item: "5f", isOn: false, isPersonal: true)
+    public static let debugDrawer = Shortcut("debugDrawer", .playing, "Debug drawer (personal build)", .character("d"), [.option, .command], .menuItem(.tools), item: "5f", isOn: true, isPersonal: true)
     /// Stop… (⌘.), the Game menu's.
     public static let stopPlaying = Shortcut("stopPlaying", .playing, "Stop playing…", .character("."), .command, .menuItem(.game), item: "5b", isOn: true)
 
@@ -278,7 +278,7 @@ extension Shortcut {
     /// Stop (⌘.), a running job's sheet's.
     public static let stopJob = Shortcut("stopJob", .jobsAndTools, "Stop the running job", .character("."), .command, .inContext, item: "5a", isOn: true)
     /// Record a Trace… (⇧⌘R), the Tools menu's, in personal builds.
-    public static let recordTrace = Shortcut("recordTrace", .jobsAndTools, "Record a trace (personal build)", .character("r"), [.shift, .command], .menuItem(.tools), item: "5f", isOn: false, isPersonal: true)
+    public static let recordTrace = Shortcut("recordTrace", .jobsAndTools, "Record a trace (personal build)", .character("r"), [.shift, .command], .menuItem(.tools), item: "5f", isOn: true, isPersonal: true)
 
     /// Every shortcut the design lists, in its groups and order (html/main.html's SHORTCUTS).
     public static let all: [Shortcut] = [

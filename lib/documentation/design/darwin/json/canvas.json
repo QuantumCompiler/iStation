@@ -502,7 +502,7 @@
       "y": 14660,
       "w": 1280,
       "h": 800,
-      "title": "Tools: the istation-run commands",
+      "title": "Tools today: everything but VRAM",
       "page": "build"
     },
     "iOS-Welcome.dc.html": {
@@ -574,7 +574,7 @@
       "x": 8400,
       "y": 8080,
       "w": 1440,
-      "h": 5000,
+      "h": 5400,
       "title": "Contract, continued: the decisions, the calls, how the ready rows were checked",
       "page": "build",
       "expand": "fill"

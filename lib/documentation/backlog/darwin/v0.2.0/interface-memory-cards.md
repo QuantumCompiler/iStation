@@ -8,7 +8,7 @@
 **Core constraint(s).**
 - **The clean room**: the card device comes only from ProjectPSX, iStation's own code and psx-spx ([ADR 0013](../../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md)).
 - Business imports no Apple framework: the core holds and hands back bytes; files are the app's.
-- A persisted format the apps write reads compatibly: the card file is the console's raw 131,072 bytes, so an older one always loads ([ADR 0016](../../../adrs/darwin/two-build-routines-and-a-fresh-start.md) §5).
+- A persisted format the apps write reads compatibly: the card file is the console's raw 131,072 bytes, so an older one always loads ([ADR 0026](../../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) §5).
 - No game data in the repository: card fixtures are built in code.
 
 **Seam + files.**

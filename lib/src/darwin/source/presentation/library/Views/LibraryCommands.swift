@@ -90,8 +90,9 @@ public struct LibraryCommands: Commands {
 /// A library item that can sit in any menu: the Game menu's Play (↩), which plays the selected game as
 /// Return and a double-click do — on for a PS-EXE whose file is there, and for any game whose file is
 /// missing, which asks to Locate… it or remove it — and a place with its shortcut: the View menu's All
-/// Games (⌘1) and Recently Played (⌘4), which `LibraryCommands` puts there, and the Console menu's BIOS
-/// (⌘6). The app puts Play in `PlayerCommands`' menu and BIOS in `BIOSCommands`'.
+/// Games (⌘1) and Recently Played (⌘4), which `LibraryCommands` puts there, the Console menu's BIOS
+/// (⌘6), and in a personal build the Tools menu's Tools (⌘7). The app puts Play in `PlayerCommands`'
+/// menu, BIOS in `BIOSCommands`' and Tools first in its personal-only Tools menu.
 public struct LibraryMenuItem: View {
     private enum Kind {
         case play
@@ -107,7 +108,7 @@ public struct LibraryMenuItem: View {
         LibraryMenuItem(kind: .play, library: library, isActive: isActive)
     }
 
-    /// `place`, with its shortcut (⌘1, ⌘4, ⌘6), over `library`, acting while `isActive`.
+    /// `place`, with its shortcut (⌘1, ⌘4, ⌘6, ⌘7), over `library`, acting while `isActive`.
     public static func place(_ place: LibraryPlace, of library: LibraryViewModel, isActive: @escaping @MainActor () -> Bool) -> LibraryMenuItem {
         LibraryMenuItem(kind: .place(place), library: library, isActive: isActive)
     }

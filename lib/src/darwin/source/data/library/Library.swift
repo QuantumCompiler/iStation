@@ -6,7 +6,7 @@ import Foundation
 /// What iStation keeps of the user's own files, as `library.json` holds it: the BIOS the check passed
 /// (5c) and the games (5d). Every file it names is kept where the user keeps it, by a bookmark — never
 /// copied. A field a later version adds decodes with a default, so a library an older iStation wrote
-/// keeps loading (ADR 0016 §5).
+/// keeps loading (ADR 0026 §5).
 public struct Library: Sendable, Equatable, Codable {
     /// The format this build writes: 2 since 5d, which added the games; 1 was 5c's, the BIOS alone.
     public static let currentVersion = 2
@@ -76,7 +76,7 @@ public struct Library: Sendable, Equatable, Codable {
 /// The BIOS the app keeps: where the user's file is, what it is, and when the check passed it. The file
 /// is reached again through `bookmark`; the name and folder are what the BIOS pane shows, recorded when
 /// it was kept. A field absent from the file — one a later version adds — decodes with its default
-/// (ADR 0016 §5).
+/// (ADR 0026 §5).
 public struct BIOSRecord: Sendable, Equatable, Codable {
     /// The file's name, e.g. "my-console-bios.bin"; "" when the file didn't record one.
     public var fileName: String

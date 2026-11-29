@@ -13,7 +13,7 @@ public enum PS1Error: Error, Equatable, Sendable {
 
 /// The PS1's hardware: the R3000A over the PS1's bus, and ProjectPSX's run loop — the CPU for a slice
 /// of about 100 cycles, then the devices for the cycles it took, then the interrupt check. Generic
-/// over the tracer, which a release build makes `NoTracer` (ADR 0016).
+/// over the tracer, which a release build makes `NoTracer` (ADR 0026).
 ///
 /// Its devices run at the CPU's real rate, loads' wait states included; ProjectPSX instead runs them
 /// three times faster than its loads-cost-nothing CPU.

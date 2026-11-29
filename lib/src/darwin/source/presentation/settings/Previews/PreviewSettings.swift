@@ -18,9 +18,15 @@ enum PreviewSettings {
         settings.theme.colorScheme(increaseContrast: false)
     }
 
-    /// Settings over an empty store, then given `theme`, `textSize` and `tab` through their intents.
+    /// Settings over an empty store, then given `theme`, `textSize` and `tab` through their intents; in a
+    /// personal build, with the app's own Traces folder as the design writes it, under a made-up home,
+    /// which Show in Finder never makes: previews write nowhere.
     static func settings(theme: Theme = .default, textSize: TextSize = .default, tab: SettingsTab = .default) -> SettingsViewModel {
+        #if PERSONAL_BUILD
+        let settings = SettingsViewModel(store: InMemorySettingsStore(), defaultTraceFolder: traceFolder, home: home, makeTraceFolder: { _ in })
+        #else
         let settings = SettingsViewModel(store: InMemorySettingsStore())
+        #endif
         settings.choose(theme)
         settings.choose(textSize)
         settings.show(tab)
@@ -28,11 +34,26 @@ enum PreviewSettings {
     }
 
     #if PERSONAL_BUILD
+    /// The made-up home folder the previews' folders are written from, as "~". Nothing there is read.
+    static let home = "/Users/you"
+    /// The app's own Traces folder, as the design's Settings › Personal writes it, under the made-up home:
+    /// no preview reads or writes it.
+    static let traceFolder = URL(fileURLWithPath: home + "/Library/Application Support/local.istation.macos.personal/Traces", isDirectory: true)
+    /// Another folder chosen through the file picker, under the made-up home.
+    static let chosenTraceFolder = URL(fileURLWithPath: home + "/Documents/Traces", isDirectory: true)
+
     /// Settings on `tab` with the Personal tab's options as given, through their intents.
     static func settings(tab: SettingsTab, showsDebugDrawer: Bool, keepsBIOSPutchar: Bool) -> SettingsViewModel {
-        let settings = settings(tab: tab)
+        let settings = settings(theme: .default, textSize: .default, tab: tab)
         settings.showDebugDrawer(showsDebugDrawer)
         settings.keepBIOSPutchar(keepsBIOSPutchar)
+        return settings
+    }
+
+    /// Settings on `tab` with `traceFolder` chosen through the file picker's intent.
+    static func settings(tab: SettingsTab, traceFolder: URL) -> SettingsViewModel {
+        let settings = settings(theme: .default, textSize: .default, tab: tab)
+        settings.useTraceFolder(traceFolder)
         return settings
     }
     #endif

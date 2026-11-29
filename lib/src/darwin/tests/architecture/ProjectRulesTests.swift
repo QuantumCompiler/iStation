@@ -6,8 +6,8 @@ import Testing
 
 /// iStation's own laws: nothing in the package or the apps starts a process or loads code
 /// (ADR 0022); external code joins only after a licence review, and the repository carries no Sony
-/// files (ADR 0013); the package never reaches the real home folder (ADR 0019); release builds
-/// carry no tools and no debugging entitlements (ADR 0016).
+/// files (ADR 0013); the package never reaches the real home folder (ADR 0025); release builds
+/// carry no tools and no debugging entitlements (ADR 0026).
 @Suite("Project rules") struct ProjectRulesTests {
     /// The Swift files the apps are built from: the package's sources and the app targets' own.
     static var shippedFiles: [SourceFile] {
@@ -85,35 +85,115 @@ import Testing
 
     @Test("Neither the package nor its tests reach the real home folder")
     func noRealHome() {
-        var violations = Violations()
-        let realHome = #"homeDirectoryForCurrentUser|NSHomeDirectory|applicationSupportDirectory|FileManager\.default\.urls\(for"#
         let files = Repository.swiftFiles(under: "source") + Repository.swiftFiles(under: "tests").filter { !$0.path.hasPrefix("tests/architecture/") }
+        let violations = Self.realHomeViolations(in: files)
+        #expect(violations.isEmpty, "\(violations.report)")
+    }
+
+    /// The ways to the real home folder or a folder in it: Foundation's home-folder calls
+    /// (`homeDirectoryForCurrentUser`, `NSHomeDirectory…`), `URL`'s and `FileManager`'s home directories
+    /// (`.homeDirectory`), the system's folder lookups (`url(for:…)`, `urls(for:…)`,
+    /// `NSSearchPathForDirectoriesInDomains`) and the folders they and `URL` name (Application Support,
+    /// Documents, Library, Desktop, Downloads, Caches, Movies, Music, Pictures, Public, the Trash, the
+    /// user and application folders, autosaved information), the account database (`getpwuid`,
+    /// `getpwnam`), the `HOME` variable (`environment["HOME"]`, `getenv("HOME")`), and a `~` expanded
+    /// (`expandingTildeInPath`, and `standardizingPath`, which expands one and is named outright, since a
+    /// line can't tell whether its path starts with `~`). The temporary folder stays allowed. Only the
+    /// apps' targets, which this check doesn't read, may take them.
+    static let realHome = #"homeDirectoryForCurrentUser|NSHomeDirectory|applicationSupportDirectory|\burls?\(\s*for\s*:|NSSearchPathForDirectoriesInDomains|\.(documents?|library|desktop|downloads|caches|movies|music|pictures|sharedPublic|trash|user|application|autosavedInformation)Directory\b|\.homeDirectory\b|getpwuid|getpwnam|environment\[\s*"HOME"\s*\]|getenv\(\s*"HOME"\s*\)|expandingTildeInPath|standardizingPath"#
+
+    /// Every line of `files` that reaches for the real home folder (`realHome`).
+    static func realHomeViolations(in files: [SourceFile]) -> Violations {
+        var violations = Violations()
         for file in files {
             for (number, line) in file.lines.enumerated() where Pattern.matches(realHome, in: line) {
                 violations.add("real home in the package", "\(file.path):\(number + 1)", line.trimmingCharacters(in: .whitespaces))
             }
         }
-        #expect(violations.isEmpty, "\(violations.report)")
+        return violations
     }
 
-    /// Modules that exist only in personal builds: their imports sit under `#if PERSONAL_BUILD`.
-    static let toolModules: Set<String> = ["DataTracing"]
+    @Test("The home check fails on each way to the real home folder")
+    func theHomeCheckCatchesItsViolations() {
+        let planted = SourceFile(path: "source/presentation/tools/Debug/Models/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            let a = FileManager.default.homeDirectoryForCurrentUser
+            let b = NSHomeDirectory()
+            let c = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            let d = URL.homeDirectory
+            let e: URL = .homeDirectory
+            let f = FileManager.default.homeDirectory(forUser: "you")
+            let g = getpwuid(getuid())
+            let h = getpwnam("you")
+            let i = ProcessInfo.processInfo.environment["HOME"]
+            let j = ("~/Traces" as NSString).expandingTildeInPath
+            let k = NSHomeDirectoryForUser("you")
+            let l = String(cString: getenv("HOME"))
+            let m = try FileManager.default.url(for: directory, in: .userDomainMask, appropriateFor: nil, create: false)
+            let n = try fileManager.urls(for: directory, in: .userDomainMask)
+            let o = URL.documentsDirectory
+            let p = URL.libraryDirectory
+            let q = URL.desktopDirectory
+            let r = URL.downloadsDirectory
+            let s: URL = .cachesDirectory
+            let t = FileManager.default.urls(for: .documentDirectory, in: .allDomainsMask)
+            let u = NSSearchPathForDirectoriesInDomains(directory, .userDomainMask, true)
+            let v = ("~/Traces" as NSString).standardizingPath
+            let w = (folder as NSString).standardizingPath // "~/Traces" held in a variable
+            let home: URL? = nil // a home handed in, as everything in the package takes it
+            let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            let alsoScratch = URL.temporaryDirectory
+            let resource = Bundle.module.url(forResource: "acknowledgements", withExtension: "json")
+            let same = url.resolvingSymlinksInPath().standardized
+            """)
+        let flagged = Self.realHomeViolations(in: [planted]).lines.compactMap { Pattern.captures(#"Planted\.swift:(\d+):"#, in: $0).first?.first ?? nil }
+        #expect(flagged == (2...24).map(String.init), "\(Self.realHomeViolations(in: [planted]).report)")
+    }
 
-    /// The personal-only symbols: the core's debug snapshot and tracing console (v0.1.0 item 6a), and
-    /// Settings' Personal tab and its two options (5e). A shipped file names them only under
+    /// Modules that exist only in personal builds: their imports sit under `#if PERSONAL_BUILD`. TraceKit,
+    /// and since 5f the Tools pane's module, every file of which sits under the guard.
+    static let toolModules: Set<String> = ["DataTracing", "PresentationTools"]
+
+    /// The personal-only symbols: the core's debug snapshot and tracing console (v0.1.0 item 6a), the
+    /// session's recording run (5f), Settings' Personal tab and its two options (5e), the Tools pane's
+    /// public names (5f), and what 5f wired them in with (`personalIntegrationSymbols`). A shipped file names them only under
     /// `#if PERSONAL_BUILD`, as their modules declare them there, so a release build, which CI doesn't
     /// compile, can't be broken by a use a personal build compiles.
     static let personalOnlySymbols = [
         "PS1DebugSnapshot", "PS1TracingConsole", "debugSnapshot",
+        "ConsoleRecording", "ConsoleRecorder", "RecordingConsole",
         "PersonalSettingsView", "showsDebugDrawer", "showDebugDrawer", "keepsBIOSPutchar", "keepBIOSPutchar",
+        "ToolsView", "ToolsViewModel", "TraceRecorderViewModel", "TraceCompareViewModel", "TraceBIOS", "TraceOptions",
+        "TraceReport", "TraceStep", "TraceComparison", "ConsoleValue", "ConsoleValuesGrid", "traceRecording",
+    ] + personalIntegrationSymbols
+
+    /// What 5f wired the Tools pane in with, personal-only like the pane: the library's Tools place's
+    /// subtitle, the player's debug drawer and its menu item and button, the Tools menu's Record a Trace…,
+    /// Settings › Personal's trace folder (the folder chosen and the one its bookmark leads to included),
+    /// and the macOS app's own — the Tools pane it holds and hands the main window (`personalTools`), the
+    /// power-on that keeps the BIOS's putchar output as Settings says, and the Traces folder, home and
+    /// BIOS it hands the recorder.
+    static let personalIntegrationSymbols = [
+        "personalBuildOnly",
+        "isShowingDebugDrawer", "toggleDebugDrawer", "canToggleDebugDrawer", "opensDebugDrawer", "playerDebugDrawer",
+        "DebugDrawerMenuItem", "PlayerDebugDrawerButton",
+        "RecordTraceMenuItem",
+        "traceFolder", "isChoosingTraceFolder", "chooseTraceFolder", "useTraceFolder", "traceFolderToShow", "traceFolderShown",
+        "defaultTraceFolder", "onTraceFolderChange", "chosenTraceFolder", "keptTraceFolder", "makeTraceFolder",
+        "personalTools", "PutcharPowerOn", "tracesFolder", "tracesHome", "traceBIOS",
     ]
 
     /// Personal-only members whose names are too plain to forbid everywhere, each forbidden only in the
     /// files that can see it: Settings' Personal tab (`SettingsTab.personal`, and its name,
     /// `SettingsText.personal`), in the `settings` module and in a file that imports it. A use there
-    /// outside `#if PERSONAL_BUILD` would break only the release build, which CI doesn't compile.
+    /// outside `#if PERSONAL_BUILD` would break only the release build, which CI doesn't compile; a case
+    /// declared there outside it (`case tools`, alone or in a list) would put the member in a release
+    /// build, and is looked for in the member's own folder.
     static let personalOnlyMembers: [(member: String, module: String, folder: String)] = [
         ("personal", "PresentationSettings", "source/presentation/settings/"),
+        // The library's Tools place and its heading (5f): `LibraryPlace.tools`, `Section.personalBuild`.
+        ("tools", "PresentationLibrary", "source/presentation/library/"),
+        ("personalBuild", "PresentationLibrary", "source/presentation/library/"),
     ]
 
     /// One line as the rules read it: its code without comments, and the same code with every string's
@@ -293,6 +373,10 @@ import Testing
                     for (member, _, _) in members where Pattern.matches(#"\.\s*"# + member + #"\b"#, in: code) {
                         violations.add("tool in a release build", "\(file.path):\(number + 1)", "names .\(member) outside #if PERSONAL_BUILD")
                     }
+                    for (member, _, folder) in members where file.path.hasPrefix(folder)
+                        && Pattern.matches(#"\bcase\s+(?:\w+\s*(?:\([^)]*\))?\s*,\s*)*"# + member + #"\b"#, in: line.masked) {
+                        violations.add("tool in a release build", "\(file.path):\(number + 1)", "declares case \(member) outside #if PERSONAL_BUILD")
+                    }
                 case nil:
                     break
                 }
@@ -304,13 +388,21 @@ import Testing
         return violations
     }
 
-    /// What keeps a debug view's file from sitting wholly inside `#if PERSONAL_BUILD`: its first line of
-    /// code not that `#if`, or the frame it opens turning to `#elseif` or `#else`, or closing, before the
-    /// file's last line of code — either leaves what follows in a release build. Nil when it holds.
+    /// What keeps a debug view's file from sitting wholly inside `#if PERSONAL_BUILD`
+    /// (`wholeFileGuardViolation`): what follows would be in a release build. Nil when it holds.
     static func debugViewGuardViolation(_ lines: [CodeLine]) -> String? {
+        wholeFileGuardViolation(lines, condition: "PERSONAL_BUILD", file: "a debug view")
+    }
+
+    /// What keeps a file from sitting wholly inside `#if <condition>`: its first line of code not that
+    /// `#if` — its condition written as `condition` is, runs of spaces read as one — or the frame it opens
+    /// turning to `#elseif` or `#else`, or closing, before the file's last line of code: either leaves what
+    /// follows outside the guard. `file` names the kind of file in the message. Nil when it holds.
+    static func wholeFileGuardViolation(_ lines: [CodeLine], condition: String, file: String) -> String? {
         let code = lines.enumerated().filter { !$0.element.masked.trimmingCharacters(in: .whitespaces).isEmpty }
-        guard let first = code.first, Self.directive(first.element.masked) == .if("PERSONAL_BUILD") else {
-            return "a debug view that does not open with #if PERSONAL_BUILD"
+        func spaced(_ text: String) -> String { text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        guard let first = code.first, case .if(let opening)? = Self.directive(first.element.masked), spaced(opening) == spaced(condition) else {
+            return "\(file) that does not open with #if \(condition)"
         }
         var depth = 0
         for (index, line) in code {
@@ -320,18 +412,105 @@ import Testing
             case .elseif, .else:
                 if depth == 1 {
                     let word = Self.directive(line.masked) == .else ? "#else" : "#elseif"
-                    return "a debug view whose #if PERSONAL_BUILD turns to \(word) at line \(index + 1), before the file ends"
+                    return "\(file) whose #if \(condition) turns to \(word) at line \(index + 1), before the file ends"
                 }
             case .endif:
                 depth -= 1
                 if depth == 0 {
-                    return index == code.last?.offset ? nil : "a debug view whose #if PERSONAL_BUILD ends at line \(index + 1), before the file does"
+                    return index == code.last?.offset ? nil : "\(file) whose #if \(condition) ends at line \(index + 1), before the file does"
                 }
             case nil:
                 break
             }
         }
         return nil
+    }
+
+    /// TraceKit's guard (ADR 0026; v0.1.0 item 5f): every file of the modules the `TraceKit` product is
+    /// built from — `DataTracing` — sits wholly inside it. The App Store routine, a release build with
+    /// neither define, then compiles them empty and links none of TraceKit, though `EmuKit` depends on it
+    /// through the Tools pane's module; a personal build has it through `PERSONAL_BUILD`, and a tool's
+    /// release build — istation-run's — through `-Xswiftc -DTRACEKIT`. TraceKit's files define it and never
+    /// import it, so the personal-only rule, which reads this `||` as unguarded, finds nothing of theirs;
+    /// a shipped file's import of TraceKit still sits under `#if PERSONAL_BUILD`, and under this guard fails.
+    static let traceKitGuard = "PERSONAL_BUILD || TRACEKIT"
+
+    /// The modules the package's `TraceKit` product is built from, as Package.swift's products list them.
+    static func traceKitTargets() -> [String] {
+        let manifest = Repository.text(Repository.manifest) ?? ""
+        return Pattern.names(in: Pattern.captures(#"\.library\(name: "TraceKit", targets: \[([^\]]*)\]\)"#, in: manifest).first?.first ?? nil)
+    }
+
+    /// What breaks TraceKit's guard in `files`: a file it doesn't hold whole (`wholeFileGuardViolation`).
+    static func traceKitGuardViolations(in files: [SourceFile]) -> Violations {
+        var violations = Violations()
+        for file in files {
+            if let problem = Self.wholeFileGuardViolation(Self.code(of: file.lines), condition: Self.traceKitGuard, file: "a TraceKit file") {
+                violations.add("TraceKit in an App Store build", file.path, problem)
+            }
+        }
+        return violations
+    }
+
+    @Test("TraceKit compiles only into personal builds and the tools that ask for it: its every file sits wholly inside #if PERSONAL_BUILD || TRACEKIT")
+    func traceKitCompilesOnlyWhereItIsWanted() throws {
+        let map = try ModuleMap.load()
+        let targets = Self.traceKitTargets()
+        #expect(targets.contains("DataTracing"), "Package.swift's TraceKit product is unreadable, or no longer DataTracing's: \(targets)")
+        var violations = Violations()
+        for target in targets {
+            guard let module = map.module(target) else {
+                violations.add("TraceKit in an App Store build", "Package.swift", "the TraceKit product's \(target) is no module of the map")
+                continue
+            }
+            let files = Repository.swiftFiles(under: module.sourcePath)
+            if files.isEmpty { violations.add("TraceKit in an App Store build", module.sourcePath, "holds no Swift file") }
+            violations.add(Self.traceKitGuardViolations(in: files))
+        }
+        #expect(violations.isEmpty, "\(violations.report)")
+    }
+
+    @Test("The TraceKit check fails on a file of TraceKit the guard doesn't hold whole, or holds under another condition")
+    func theTraceKitCheckCatchesItsViolations() {
+        let path = "source/data/tracing/Planted.swift"
+        let header = "// SPDX-License-Identifier: MIT\n// SPDX-FileCopyrightText: 2026 iStation contributors\n\n"
+        func found(_ text: String) -> [String] { Self.traceKitGuardViolations(in: [SourceFile(path: path, text: header + text)]).lines }
+        let unopened = "[TraceKit in an App Store build] \(path): a TraceKit file that does not open with #if PERSONAL_BUILD || TRACEKIT"
+        #expect(found("import Foundation\npublic struct TraceRecord {}\n") == [unopened])
+        #expect(found("import Foundation\n#if PERSONAL_BUILD || TRACEKIT\npublic struct TraceRecord {}\n#endif\n") == [unopened])
+        // Personal builds alone leave a tool's release build without it; any other term, or a negation, ships it.
+        for condition in ["PERSONAL_BUILD", "TRACEKIT", "DEBUG || TRACEKIT", "PERSONAL_BUILD || TRACEKIT || os(macOS)", "!PERSONAL_BUILD || TRACEKIT", "PERSONAL_BUILD && TRACEKIT"] {
+            #expect(found("#if \(condition)\nimport Foundation\n#endif\n") == [unopened], "#if \(condition)")
+        }
+        #expect(found("#if PERSONAL_BUILD || TRACEKIT\n#endif\nimport Foundation\npublic struct TraceRecord {}\n") == [
+            "[TraceKit in an App Store build] \(path): a TraceKit file whose #if PERSONAL_BUILD || TRACEKIT ends at line 5, before the file does",
+        ])
+        #expect(found("#if PERSONAL_BUILD || TRACEKIT\nimport Foundation\n#else\npublic struct TraceRecord {}\n#endif\n") == [
+            "[TraceKit in an App Store build] \(path): a TraceKit file whose #if PERSONAL_BUILD || TRACEKIT turns to #else at line 6, before the file ends",
+        ])
+        #expect(found("#if PERSONAL_BUILD || TRACEKIT\nimport Foundation\n#elseif os(macOS)\npublic struct TraceRecord {}\n#endif\n") == [
+            "[TraceKit in an App Store build] \(path): a TraceKit file whose #if PERSONAL_BUILD || TRACEKIT turns to #elseif at line 6, before the file ends",
+        ])
+        let whole = """
+            /* What a trace records. */
+            #if PERSONAL_BUILD  ||  TRACEKIT
+            import Foundation
+            #if os(macOS)
+            public struct TraceRecord {}
+            #else
+            public struct TraceRecord: Sendable {}
+            #endif
+            #endif // PERSONAL_BUILD || TRACEKIT
+            // Nothing after the guard but comments.
+            """
+        #expect(found(whole).isEmpty, "\(found(whole))")
+        // The two rules agree: TraceKit's own file passes the personal-only check, while a shipped file that
+        // imports TraceKit under TraceKit's guard is still a tool in a release build.
+        #expect(Self.personalOnlyViolations(in: [SourceFile(path: path, text: header + whole)]).isEmpty)
+        let importer = "source/presentation/player/ViewModels/Planted.swift"
+        #expect(Self.personalOnlyViolations(in: [SourceFile(path: importer, text: header + "#if PERSONAL_BUILD || TRACEKIT\nimport DataTracing\n#endif\n")]).lines == [
+            "[tool in a release build] \(importer):5: imports DataTracing outside #if PERSONAL_BUILD",
+        ])
     }
 
     @Test("Tools, debug views and the core's personal-only symbols compile only into personal builds")
@@ -510,6 +689,129 @@ import Testing
             #endif // PERSONAL_BUILD
             """)
         #expect(Self.personalOnlyViolations(in: [whole]).isEmpty, "\(Self.personalOnlyViolations(in: [whole]).report)")
+    }
+
+    @Test("The personal-only check fails on the Tools pane's module or its names outside #if PERSONAL_BUILD")
+    func theToolsStayOutOfAppStoreBuilds() throws {
+        let planted = SourceFile(path: "apps/macos/Sources/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            import PresentationTools
+            #if PERSONAL_BUILD
+            import PresentationTools
+            let tools = ToolsViewModel(session: session, recorder: TraceRecorderViewModel(folder: traces, home: home, bios: nil))
+            let pane = ToolsView(tools: tools).traceRecording(tools.recorder)
+            #else
+            let pane = ToolsView(tools: tools)
+            #endif
+            let bios = TraceBIOS(url: url) { [] } // ToolsView, in a comment
+            #if PERSONAL_BUILD || os(macOS)
+            let compare = TraceCompareViewModel()
+            #endif
+            let grid = ConsoleValuesGrid(tools.special, columns: 2)
+            """)
+        let violations = Self.personalOnlyViolations(in: [planted])
+        let lines = violations.lines.map { Pattern.captures(#"Planted\.swift:(\d+): (?:imports|names) (\w+)"#, in: $0).first ?? [] }
+        #expect(lines == [
+            ["2", "PresentationTools"], ["8", "ToolsView"], ["10", "TraceBIOS"], ["12", "TraceCompareViewModel"], ["14", "ConsoleValuesGrid"],
+        ], "\(violations.report)")
+        let first = try #require(Self.personalOnlySymbols.firstIndex(of: "ToolsView"))
+        let everyName = Self.personalOnlySymbols[first..<(first + 12)]
+        #expect(Array(everyName) == [
+            "ToolsView", "ToolsViewModel", "TraceRecorderViewModel", "TraceCompareViewModel", "TraceBIOS", "TraceOptions",
+            "TraceReport", "TraceStep", "TraceComparison", "ConsoleValue", "ConsoleValuesGrid", "traceRecording",
+        ])
+        for name in everyName {
+            let use = SourceFile(path: "apps/macos/Sources/Planted.swift", text: "let planted = \(name)\n")
+            #expect(Self.personalOnlyViolations(in: [use]).lines == ["[tool in a release build] apps/macos/Sources/Planted.swift:1: names \(name) outside #if PERSONAL_BUILD"])
+        }
+    }
+
+    @Test("The personal-only check fails on what wires the Tools pane in — the library's Tools place, the player's drawer, the Tools menu, the trace folder, the app's own — outside #if PERSONAL_BUILD")
+    func theToolsWiringStaysOutOfAppStoreBuilds() {
+        // Every name 5f wired the pane in with, used outside the guard in the app.
+        for name in Self.personalIntegrationSymbols {
+            let use = SourceFile(path: "apps/macos/Sources/Planted.swift", text: "let planted = \(name)\n")
+            #expect(Self.personalOnlyViolations(in: [use]).lines == ["[tool in a release build] apps/macos/Sources/Planted.swift:1: names \(name) outside #if PERSONAL_BUILD"], "\(name)")
+        }
+        // The app's Tools menu and drawer as 5f wrote them pass under the guard, and fail outside it.
+        let planted = SourceFile(path: "apps/macos/Sources/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            import PresentationLibrary
+            #if PERSONAL_BUILD
+            CommandMenu(Shortcut.Menu.tools.title) { LibraryMenuItem.place(.tools, of: library) { showsLibrary } }
+            let player = PlayerViewModel(session: session) { settings.showsDebugDrawer }
+            #endif
+            let item = LibraryMenuItem.place(.tools, of: library) { showsLibrary }
+            let drawer = DebugDrawerMenuItem(viewModel: player) { true }
+            let heading = LibraryPlace.Section.personalBuild.title
+            """)
+        let lines = Self.personalOnlyViolations(in: [planted]).lines.map { Pattern.captures(#"Planted\.swift:(\d+): names \.?(\w+)"#, in: $0).first ?? [] }
+        #expect(lines == [["7", "tools"], ["8", "DebugDrawerMenuItem"], ["9", "personalBuild"]], "\(Self.personalOnlyViolations(in: [planted]).report)")
+        // The library's own folder can't name its Tools place outside the guard either; a module that
+        // can't see the library may say .tools of its own, as styles' Symbols.tools and Shortcut.tools do.
+        let library = SourceFile(path: "source/presentation/library/Models/Planted.swift", text: "import PresentationStyles\nlet place: LibraryPlace = .tools\n")
+        #expect(Self.personalOnlyViolations(in: [library]).lines.contains { $0.contains("Planted.swift:2: names .tools") })
+        let styles = SourceFile(path: "source/presentation/styles/Models/Planted.swift", text: "let symbol = Symbols.tools\nlet key = Shortcut.tools\n")
+        #expect(Self.personalOnlyViolations(in: [styles]).isEmpty)
+        // The app's Tools pane, handed to the main window, and Settings' kept trace folder: their names
+        // too (the fixer's, 2026-11-28).
+        for name in ["personalTools", "chosenTraceFolder", "keptTraceFolder"] {
+            #expect(Self.personalIntegrationSymbols.contains(name), "\(name)")
+        }
+        let app = SourceFile(path: "apps/macos/Sources/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            #if PERSONAL_BUILD
+            @State private var personalTools: ToolsViewModel
+            #endif
+            MainWindow(player: player).environment(personalTools)
+            """)
+        #expect(Self.personalOnlyViolations(in: [app]).lines == ["[tool in a release build] apps/macos/Sources/Planted.swift:5: names personalTools outside #if PERSONAL_BUILD"])
+        let settings = SourceFile(path: "source/presentation/settings/ViewModels/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            #if PERSONAL_BUILD
+            chosenTraceFolder = keptTraceFolder()
+            #endif
+            chosenTraceFolder = keptTraceFolder()
+            """)
+        #expect(Self.personalOnlyViolations(in: [settings]).lines == ["[tool in a release build] source/presentation/settings/ViewModels/Planted.swift:5: names chosenTraceFolder outside #if PERSONAL_BUILD"])
+        // A personal-only case declared outside its guard, in the folder that declares it, alone or in a
+        // list; the same word in a folder that can't see it is that folder's own.
+        let declared = SourceFile(path: "source/presentation/library/Models/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            public enum LibraryPlace {
+                case allGames
+                #if PERSONAL_BUILD
+                case tools
+                #endif
+                case tools
+                public enum Section { case library, console, personalBuild }
+                case recentlyPlayed, tools
+            }
+            """)
+        let cases = Self.personalOnlyViolations(in: [declared]).lines.map { Pattern.captures(#"Planted\.swift:(\d+): declares case (\w+)"#, in: $0).first ?? [] }
+        #expect(cases == [["7", "tools"], ["8", "personalBuild"], ["9", "tools"]], "\(Self.personalOnlyViolations(in: [declared]).report)")
+        let tab = SourceFile(path: "source/presentation/settings/Models/Planted.swift", text: "public enum SettingsTab: String { case appearance\n case personal }\n")
+        #expect(Self.personalOnlyViolations(in: [tab]).lines == ["[tool in a release build] source/presentation/settings/Models/Planted.swift:2: declares case personal outside #if PERSONAL_BUILD"])
+        let menu = SourceFile(path: "source/presentation/styles/Models/Planted.swift", text: "public enum Menu { case file, tools }\n")
+        #expect(Self.personalOnlyViolations(in: [menu]).isEmpty, "styles' own Tools menu")
+    }
+
+    @Test("The personal-only check fails on the session's recording run named outside #if PERSONAL_BUILD")
+    func theRecordingRunStaysOutOfAppStoreBuilds() {
+        for name in ["ConsoleRecording", "ConsoleRecorder", "RecordingConsole"] {
+            #expect(Self.personalOnlySymbols.contains(name), "\(name)")
+            let use = SourceFile(path: "source/presentation/tools/Debug/Models/Planted.swift", text: "let planted = \(name).self\n")
+            #expect(Self.personalOnlyViolations(in: [use]).lines.contains("[tool in a release build] source/presentation/tools/Debug/Models/Planted.swift:1: names \(name) outside #if PERSONAL_BUILD"), "\(name)")
+        }
+        let guarded = SourceFile(path: "source/business/session/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            #if PERSONAL_BUILD
+            public enum ConsoleRecording {}
+            public protocol ConsoleRecorder {}
+            public struct RecordingConsole<Tracer> {}
+            #endif
+            """)
+        #expect(Self.personalOnlyViolations(in: [guarded]).isEmpty)
     }
 
     /// The files that may write a key (5e): the design's shortcut list, the modifier that binds one of its

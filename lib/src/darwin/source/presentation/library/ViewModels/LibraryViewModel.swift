@@ -630,22 +630,29 @@ public final class LibraryViewModel {
     /// Whether the note that discs can't be read or played yet shows: once the library keeps a game.
     public var showsTodayBanner: Bool { !games.isEmpty && place.listsGames }
 
-    /// How many games the sidebar counts beside `place`; nil for the BIOS, which counts none.
+    /// How many games the sidebar counts beside `place`; nil for the BIOS and the Tools pane, which count
+    /// none.
     public func count(of place: LibraryPlace) -> Int? {
         switch place {
         case .allGames: return games.count
         case .recentlyPlayed: return games.count { $0.lastPlayed != nil }
         case .bios: return nil
+        #if PERSONAL_BUILD
+        case .tools: return nil
+        #endif
         }
     }
 
     /// The window's title: the place's name.
     public var windowTitle: String { place.title }
 
-    /// The window's subtitle over a place that lists games: how many it shows, "6 games"; the BIOS pane
-    /// gives its own.
+    /// The window's subtitle over a place that lists games: how many it shows, "6 games"; over the Tools
+    /// pane, "Personal build only", as the design's `Mac-ToolsConsole` has it; the BIOS pane gives its own.
     public var windowSubtitle: String {
-        place.listsGames ? LibraryText.games(shownGames.count) : ""
+        #if PERSONAL_BUILD
+        if place == .tools { return LibraryText.personalBuildOnly }
+        #endif
+        return place.listsGames ? LibraryText.games(shownGames.count) : ""
     }
 
     /// The sidebar button's name and tooltip, which say what pressing it does.

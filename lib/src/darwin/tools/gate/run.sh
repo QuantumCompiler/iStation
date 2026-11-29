@@ -62,7 +62,7 @@ OUT=${OUT:-$(mktemp -d /tmp/istation-gate-XXXXXX)}
 mkdir -p "$OUT"
 echo "Writing to $OUT"
 echo "Building istation-run…"
-(cd "$TOOLS/istation-run" && swift build -c release --product istation-run >/dev/null)
+(cd "$TOOLS/istation-run" && swift build -c release -Xswiftc -DTRACEKIT --product istation-run >/dev/null)
 RUN=$TOOLS/istation-run/.build/release/istation-run
 PROJECTPSX=$TOOLS/projectpsx-trace/run.sh
 REPORT=$OUT/report.md

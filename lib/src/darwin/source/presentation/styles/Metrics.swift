@@ -95,6 +95,26 @@ public struct LayoutSizes: Sendable, Equatable {
     /// The About panel's icon, the disc the design draws while the app has no icon of its own. On iOS,
     /// which has no About panel, the Mac's, and it never applies.
     public let aboutIcon: CGFloat
+    /// The widest the personal build's Tools pane draws its TTY. The Tools pane is the Mac's alone: on
+    /// iOS its sizes are the Mac's, and never apply.
+    public let toolsWidth: CGFloat
+    /// The widest the Tools pane's Console tab draws its grids of registers.
+    public let registersWidth: CGFloat
+    /// The widest the Tools pane's Compare tab grows.
+    public let compareWidth: CGFloat
+    /// The Trace tab's form's column of names: Frames, Instruction trace, Full state every…
+    public let traceLabelWidth: CGFloat
+    /// The Trace tab's number fields: frames, the full-state interval, the frame to start at.
+    public let traceFieldWidth: CGFloat
+    /// The least the Trace tab's form takes; a long folder wraps inside it rather than widening it.
+    public let traceFormMinWidth: CGFloat
+    /// The least the Trace tab's command takes beside the form; narrower, it moves below the form.
+    public let traceCommandMinWidth: CGFloat
+    /// The Tools pane's TTY's least height.
+    public let ttyMinHeight: CGFloat
+    /// The player's debug drawer's TTY's least height. The drawer is the Mac's alone: on iOS its size is
+    /// the Mac's, and never applies.
+    public let drawerTtyMinHeight: CGFloat
 
     /// A platform's sizes as tokens.json gives them.
     public init(
@@ -107,7 +127,10 @@ public struct LayoutSizes: Sendable, Equatable {
         nameColumn: CGFloat, consoleColumn: CGFloat, serialColumn: CGFloat, formatColumn: CGFloat, sizeColumn: CGFloat,
         lastPlayedColumn: CGFloat, infoArtHeight: CGFloat, factNameWidth: CGFloat, emptyWidth: CGFloat,
         gamesMinWidth: CGFloat, settingsWidth: CGFloat, settingsLabelWidth: CGFloat, personalLabelWidth: CGFloat,
-        acknowledgementsWidth: CGFloat, shortcutsWidth: CGFloat, shortcutsMaxHeight: CGFloat, aboutIcon: CGFloat
+        acknowledgementsWidth: CGFloat, shortcutsWidth: CGFloat, shortcutsMaxHeight: CGFloat, aboutIcon: CGFloat,
+        toolsWidth: CGFloat, registersWidth: CGFloat, compareWidth: CGFloat, traceLabelWidth: CGFloat,
+        traceFieldWidth: CGFloat, traceFormMinWidth: CGFloat, traceCommandMinWidth: CGFloat, ttyMinHeight: CGFloat,
+        drawerTtyMinHeight: CGFloat
     ) {
         self.control = control
         self.toolbar = toolbar
@@ -146,6 +169,15 @@ public struct LayoutSizes: Sendable, Equatable {
         self.shortcutsWidth = shortcutsWidth
         self.shortcutsMaxHeight = shortcutsMaxHeight
         self.aboutIcon = aboutIcon
+        self.toolsWidth = toolsWidth
+        self.registersWidth = registersWidth
+        self.compareWidth = compareWidth
+        self.traceLabelWidth = traceLabelWidth
+        self.traceFieldWidth = traceFieldWidth
+        self.traceFormMinWidth = traceFormMinWidth
+        self.traceCommandMinWidth = traceCommandMinWidth
+        self.ttyMinHeight = ttyMinHeight
+        self.drawerTtyMinHeight = drawerTtyMinHeight
     }
 }
 
@@ -198,7 +230,9 @@ public enum Metrics {
         nameColumn: 180, consoleColumn: 72, serialColumn: 104, formatColumn: 120, sizeColumn: 80,
         lastPlayedColumn: 130, infoArtHeight: 140, factNameWidth: 96, emptyWidth: 440, gamesMinWidth: 60,
         settingsWidth: 680, settingsLabelWidth: 200, personalLabelWidth: 240,
-        acknowledgementsWidth: 560, shortcutsWidth: 620, shortcutsMaxHeight: 440, aboutIcon: 64
+        acknowledgementsWidth: 560, shortcutsWidth: 620, shortcutsMaxHeight: 440, aboutIcon: 64,
+        toolsWidth: 820, registersWidth: 900, compareWidth: 980, traceLabelWidth: 180, traceFieldWidth: 100,
+        traceFormMinWidth: 420, traceCommandMinWidth: 360, ttyMinHeight: 220, drawerTtyMinHeight: 80
     )
 
     /// The iOS app's layout sizes.
@@ -212,7 +246,9 @@ public enum Metrics {
         nameColumn: 180, consoleColumn: 72, serialColumn: 104, formatColumn: 120, sizeColumn: 80,
         lastPlayedColumn: 130, infoArtHeight: 140, factNameWidth: 96, emptyWidth: 390, gamesMinWidth: 320,
         settingsWidth: 390, settingsLabelWidth: 200, personalLabelWidth: 240,
-        acknowledgementsWidth: 390, shortcutsWidth: 390, shortcutsMaxHeight: 440, aboutIcon: 64
+        acknowledgementsWidth: 390, shortcutsWidth: 390, shortcutsMaxHeight: 440, aboutIcon: 64,
+        toolsWidth: 820, registersWidth: 900, compareWidth: 980, traceLabelWidth: 180, traceFieldWidth: 100,
+        traceFormMinWidth: 420, traceCommandMinWidth: 360, ttyMinHeight: 220, drawerTtyMinHeight: 80
     )
 
     /// This platform's layout sizes.

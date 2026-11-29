@@ -2,8 +2,10 @@
 
 A personal tool outside the iStation package (it depends on the package's `PS1Core` and `TraceKit` products by path): runs `PS1Machine` with TraceKit recording, writes the CPU-check program, and diffs traces (v0.0.1 items 3d and 3g). Nothing here ships; builds live in `.build/`.
 
+TraceKit compiles only where it is wanted, so no App Store build can carry it (ADR 0026): every file of it sits inside `#if PERSONAL_BUILD || TRACEKIT`, so a release build of this tool takes `-Xswiftc -DTRACEKIT`. Built without it — `swift build -c release` alone — the tool fails to compile, with an `#error` saying so; a debug build (`swift build`) has TraceKit through the package's `PERSONAL_BUILD`.
+
 ```sh
-swift build -c release
+swift build -c release -Xswiftc -DTRACEKIT
 .build/release/istation-run cpu-check-image <out>
 .build/release/istation-run run --bios <image> [--exe <file>] [--frames <n>] [--instructions <trace>] [--full-state-interval <n>] [--frame-trace <trace>] [--tty <file>] [--ram-dump <file>] [--trace-from <frame>]
 .build/release/istation-run diff <left> <right> [--ignore-cycles] [--min-records <n>]

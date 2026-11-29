@@ -9,7 +9,7 @@ import BusinessR3000A
 /// The console's debug values at one moment between frames, for a personal build's Tools pane and
 /// debug drawer: one value, copied out, so the narrow interface hands over no reference to the machine
 /// (ADR 0015 §5). The CPU's fields are those of TraceKit's full-state record. Personal builds only
-/// (ADR 0016).
+/// (ADR 0026).
 public struct PS1DebugSnapshot: Sendable, Equatable {
     /// The address of the next instruction the CPU fetches.
     public var pc: UInt32

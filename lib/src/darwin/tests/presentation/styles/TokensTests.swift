@@ -165,6 +165,9 @@ struct TokensTests {
         "settingsWidth": \.settingsWidth, "settingsLabelWidth": \.settingsLabelWidth, "personalLabelWidth": \.personalLabelWidth,
         "acknowledgementsWidth": \.acknowledgementsWidth, "shortcutsWidth": \.shortcutsWidth, "shortcutsMaxHeight": \.shortcutsMaxHeight,
         "aboutIcon": \.aboutIcon,
+        "toolsWidth": \.toolsWidth, "registersWidth": \.registersWidth, "compareWidth": \.compareWidth,
+        "traceLabelWidth": \.traceLabelWidth, "traceFieldWidth": \.traceFieldWidth, "traceFormMinWidth": \.traceFormMinWidth,
+        "traceCommandMinWidth": \.traceCommandMinWidth, "ttyMinHeight": \.ttyMinHeight, "drawerTtyMinHeight": \.drawerTtyMinHeight,
     ]
 
     @Test("Every space has its Metrics member")

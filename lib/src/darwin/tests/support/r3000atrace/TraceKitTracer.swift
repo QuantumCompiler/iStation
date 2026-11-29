@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import BusinessR3000A
 // Tests that trace a CPU get TraceKit's files and diff with this module, through its declared edge.
 @_exported import DataTracing
@@ -45,3 +46,4 @@ public struct TraceKitTracer: R3000ATracer {
         }
     }
 }
+#endif

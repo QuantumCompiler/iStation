@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
 import BusinessSession
+import Foundation
 @testable import PresentationPlayer
 import Testing
 
@@ -465,6 +466,81 @@ private func playing(_ run: PlayerRun = biosRun, on session: FakeSession) async 
         #expect(player.alert?.details == "PS1Console.powerOn(bios:) with bios-backup.bin (524,288 bytes)")
     }
 
+    // MARK: - The debug drawer (personal builds only, 5f)
+
+    #if PERSONAL_BUILD
+    @Test func aRunOpensWithTheDebugDrawerAsTheSettingSays() async {
+        let setting = DrawerSetting()
+        let session = FakeSession()
+        let player = PlayerViewModel(session: session) { setting.opens }
+        #expect(!player.isShowingDebugDrawer, "nothing plays yet")
+        player.started(biosRun)
+        #expect(await eventually { player.state == .running })
+        #expect(player.isShowingDebugDrawer, "Settings › Personal's default: shown while playing")
+        setting.opens = false
+        #expect(player.isShowingDebugDrawer, "a change to the setting waits for the next run")
+        player.started(programRun)
+        #expect(!player.isShowingDebugDrawer, "the next run reads the setting again")
+    }
+
+    @Test func aPlayerMadeWithoutTheSettingOpensWithoutTheDrawer() async {
+        let player = await playing(on: FakeSession())
+        #expect(!player.isShowingDebugDrawer)
+    }
+
+    @Test func theDrawerTogglesWhilePlayingUntilTheNextRun() async {
+        let session = FakeSession()
+        let player = PlayerViewModel(session: session) { true }
+        player.started(biosRun)
+        #expect(await eventually { player.state == .running })
+        #expect(player.canToggleDebugDrawer)
+        player.toggleDebugDrawer()
+        #expect(!player.isShowingDebugDrawer)
+        player.toggleDebugDrawer()
+        #expect(player.isShowingDebugDrawer)
+        player.toggleDebugDrawer()
+        player.started(biosRun)
+        #expect(player.isShowingDebugDrawer, "⌥⌘D lasts the run: the next opens as the setting says")
+    }
+
+    @Test func theDrawerDoesntToggleUnderAQuestionOrWithNothingPlaying() async {
+        let idle = PlayerViewModel(session: FakeSession()) { true }
+        #expect(!idle.canToggleDebugDrawer)
+        idle.toggleDebugDrawer()
+        #expect(!idle.isShowingDebugDrawer, "nothing plays: ⌥⌘D does nothing")
+        let session = FakeSession()
+        let player = PlayerViewModel(session: session) { false }
+        player.started(biosRun)
+        #expect(await eventually { player.state == .running })
+        player.askToReset()
+        #expect(!player.canToggleDebugDrawer)
+        player.toggleDebugDrawer()
+        #expect(!player.isShowingDebugDrawer, "under Reset's question, as the design's keys do nothing under an alert")
+        player.cancel()
+        player.toggleDebugDrawer()
+        #expect(player.isShowingDebugDrawer)
+        player.askToStop()
+        player.confirm()
+        #expect(await eventually { player.state == .stopped })
+        #expect(!player.canToggleDebugDrawer)
+    }
+
+    @Test func theDrawersWordsAreTheDesigns() throws {
+        let design = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("documentation/design/darwin/html/main.html"), encoding: .utf8)
+        let layout = try String(contentsOf: URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("documentation/design/darwin/html/Layout.dc.html"), encoding: .utf8)
+        #expect(design.contains(#"<span style="font-weight:600">\#(PlayerDebugText.debug)</span><span class="chip" style="background:var(--verify-bg);color:var(--verify)">\#(PlayerDebugText.personalBuild)</span>"#))
+        #expect(design.contains(#"style="font-weight:600">\#(PlayerDebugText.tty)</div>"#))
+        #expect(design.contains("tb('\(PlayerDebugText.button)', 'tools', '⌥⌘D', { type: 'debug' }"))
+        #expect(layout.contains("Tools ⌘7 · \(PlayerDebugText.menuItem) ⌥⌘D · Record a Trace… ⇧⌘R"))
+    }
+    #endif
+
     // MARK: - The window
 
     @Test func theWindowIsTitledWithTheRunWhileItPlays() async {
@@ -480,3 +556,12 @@ private func playing(_ run: PlayerRun = biosRun, on session: FakeSession) async 
         #expect(player.windowTitle == nil)
     }
 }
+
+#if PERSONAL_BUILD
+/// Settings › Personal's drawer option as a test changes it between runs: a reference the player's
+/// closure reads, on the main actor as the player is.
+@MainActor
+final class DrawerSetting {
+    var opens = true
+}
+#endif

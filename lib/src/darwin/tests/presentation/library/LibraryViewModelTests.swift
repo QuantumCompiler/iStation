@@ -56,6 +56,40 @@ import Testing
         #expect(library.count(of: .bios) == nil)
     }
 
+    #if PERSONAL_BUILD
+    @Test func theToolsPlaceIsAPersonalBuildsOwnPaneUnderItsTitle() async {
+        // 5f: a personal build's sidebar ends with Tools (⌘7) under "Personal build", a pane the app hands
+        // in — no games, no count, no search or Game info — titled "Tools", "Personal build only" under it.
+        let library = makeLibrary()
+        #expect(await settled(library))
+        library.toggleInfo()
+        #expect(LibraryPlace.allCases.last == .tools && LibraryPlace.tools.section == .personalBuild)
+        library.go(to: .tools)
+        #expect(library.place == .tools)
+        #expect(library.windowTitle == "Tools")
+        #expect(library.windowSubtitle == "Personal build only")
+        #expect(library.count(of: .tools) == nil)
+        #expect(!library.place.listsGames && library.shownGames.isEmpty && library.rows.isEmpty)
+        #expect(!library.showsInfo && !library.isShowingInfo && !library.canToggleInfo, "Tools closes Game info, as the BIOS does")
+        #expect(!library.showsTodayBanner)
+        library.go(to: .allGames)
+        #expect(library.windowSubtitle == "6 games")
+    }
+
+    @Test func theToolsPlaceIsntShownUnderASheet() async {
+        let library = makeLibrary()
+        #expect(await settled(library))
+        library.chooseGames()
+        library.go(to: .tools)
+        #expect(library.place == .allGames, "nothing changes place under the chooser")
+    }
+    #else
+    @Test func anAppStoreBuildHasNoToolsPlace() {
+        #expect(LibraryPlace.allCases == [.allGames, .recentlyPlayed, .bios])
+        #expect(LibraryPlace.Section.allCases == [.library, .console])
+    }
+    #endif
+
     @Test func discsShowConsoleAndSerialUnknownAndAPSEXEItsOwn() async throws {
         let library = makeLibrary()
         #expect(await settled(library))

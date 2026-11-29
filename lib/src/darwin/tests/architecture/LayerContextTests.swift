@@ -4,7 +4,7 @@
 import Foundation
 import Testing
 
-/// The docs and the tests tree may not drift from the module map (ADRs 0002, 0019).
+/// The docs and the tests tree may not drift from the module map (ADRs 0002, 0025).
 @Suite("Layer context") struct LayerContextTests {
     let map: ModuleMap
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import DataTracing
 import Foundation
 import SupportSandbox
@@ -101,3 +102,4 @@ import Testing
         #expect(throws: TraceError.unknownRecord(tag: 0x7F, offset: 16)) { try reader.next() }
     }
 }
+#endif

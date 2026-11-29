@@ -96,6 +96,11 @@ enum LibraryText {
         }
     }
 
+    #if PERSONAL_BUILD
+    /// The window's subtitle over the Tools pane (Mac-ToolsConsole), personal builds only.
+    static let personalBuildOnly = "Personal build only"
+    #endif
+
     // MARK: Game info (Mac-LibraryInspector, Mac-LibraryMissing)
 
     /// A disc's console until 5h reads it.

@@ -36,6 +36,12 @@ enum SettingsText {
 
     /// The Personal tab's name.
     static let personal = "Personal"
+    /// The trace folder's row.
+    static let traceFolder = "Trace folder"
+    /// Opens the trace folder in the Finder.
+    static let showInFinder = "Show in Finder"
+    /// Chooses another trace folder through the file picker.
+    static let choose = "Choose…"
     /// The debug drawer's option.
     static let showDebugDrawer = "Show the debug drawer while playing"
     /// The BIOS output's option.

@@ -404,6 +404,16 @@ enum PreviewLibrary {
         library()
     }
 
+    #if PERSONAL_BUILD
+    /// The library on its Tools place (tools-console), personal builds only: the window the app mounts the
+    /// Tools pane in.
+    static func tools() -> LibraryViewModel {
+        let library = library()
+        library.go(to: .tools)
+        return library
+    }
+    #endif
+
     /// The grid of tiles, Tidepool selected (library-grid).
     static func grid() -> LibraryViewModel {
         let library = library()

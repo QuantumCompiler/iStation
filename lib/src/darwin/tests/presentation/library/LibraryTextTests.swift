@@ -124,12 +124,34 @@ import Testing
     }
 
     @Test func theSidebarHasTheTodayLevelsPlacesAndKeys() {
-        #expect(LibraryPlace.Section.allCases.map(\.title) == ["Library", "Console"])
         #expect(LibraryPlace.Section.library.places == [.allGames, .recentlyPlayed])
         #expect(LibraryPlace.Section.console.places == [.bios])
+        #if PERSONAL_BUILD
+        // A personal build's sidebar ends with the Tools place under "Personal build" (5f).
+        #expect(LibraryPlace.Section.allCases.map(\.title) == ["Library", "Console", "Personal build"])
+        #expect(LibraryPlace.Section.personalBuild.places == [.tools])
+        #expect(LibraryPlace.allCases.map(\.help) == ["All Games (⌘1)", "Recently Played (⌘4)", "BIOS (⌘6)", "Tools (⌘7)"])
+        #expect(LibraryPlace.allCases.map(\.shortcut) == [.allGames, .recentlyPlayed, .bios, .tools])
+        #expect(LibraryPlace.allCases.map(\.symbol) == [Symbols.allGames, Symbols.recentlyPlayed, Symbols.bios, Symbols.tools])
+        #expect(LibraryPlace.allCases.map(\.listsGames) == [true, true, false, false])
+        #else
+        // An App Store build's has no Tools place and no "Personal build" heading.
+        #expect(LibraryPlace.Section.allCases.map(\.title) == ["Library", "Console"])
         #expect(LibraryPlace.allCases.map(\.help) == ["All Games (⌘1)", "Recently Played (⌘4)", "BIOS (⌘6)"])
         #expect(LibraryPlace.allCases.map(\.shortcut) == [.allGames, .recentlyPlayed, .bios])
         #expect(LibraryPlace.allCases.map(\.symbol) == [Symbols.allGames, Symbols.recentlyPlayed, Symbols.bios])
         #expect(LibraryPlace.allCases.map(\.listsGames) == [true, true, false])
+        #endif
     }
+
+    #if PERSONAL_BUILD
+    @Test func theToolsPlaceIsTheDesigns() throws {
+        // As main.html's sidebar and window title draw it: the "Personal build" heading over Tools (⌘7),
+        // and "Personal build only" under the window's title.
+        let design = try String(contentsOf: Self.prototype, encoding: .utf8)
+        #expect(design.contains("M.sections.push({ title: '\(LibraryPlace.Section.personalBuild.title)', items: [sbItem('tools', '\(LibraryPlace.tools.title)', 'tools', '⌘7', '')] })"))
+        #expect(design.contains("tools: '\(LibraryPlace.tools.title)' };"))
+        #expect(design.contains("else if (s.nav === 'tools') { M.subtitle = '\(LibraryText.personalBuildOnly)'; }"))
+    }
+    #endif
 }

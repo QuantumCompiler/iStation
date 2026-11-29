@@ -12,15 +12,19 @@ import PresentationPlayer
 import PresentationSettings
 import PresentationShortcuts
 import PresentationStyles
+#if PERSONAL_BUILD
+import PresentationTools
+#endif
 import SwiftUI
 
 /// The macOS app: one main window — Welcome until a BIOS is kept, then the library, its sidebar's places
-/// the games and the BIOS pane, and the player while a run plays, with its toolbar — and over it the
-/// Keyboard Shortcuts sheet (⌘/); the acknowledgements window (⌥⌘A), the standard About panel, and
-/// Settings (⌘,), the two windows closing on Esc. The menu bar is the Layout board's: iStation, File, View, Game, Console and Help, every
-/// key from the design's shortcut list. Every window draws in the theme and at the text size Settings
-/// holds. The composition root: it builds the library, the console sessions, the settings and the
-/// view-models, and holds no logic.
+/// the games and the BIOS pane (and in the personal build the Tools pane), and the player while a run
+/// plays, with its toolbar (and in the personal build its debug drawer) — and over it the Keyboard
+/// Shortcuts sheet (⌘/); the acknowledgements window (⌥⌘A), the standard About panel, and Settings (⌘,),
+/// the two windows closing on Esc. The menu bar is the Layout board's: iStation, File, View, Game,
+/// Console, in the personal build Tools, and Help, every key from the design's shortcut list. Every window
+/// draws in the theme and at the text size Settings holds. The composition root: it builds the library,
+/// the console sessions, the settings and the view-models, and holds no logic.
 @main
 struct iStationApp: App {
     /// The player's console session, paced by the system's clock. The player drives it; Run the BIOS
@@ -38,6 +42,11 @@ struct iStationApp: App {
     @State private var settings: SettingsViewModel
     /// The Keyboard Shortcuts sheet, over the main window.
     @State private var shortcuts: KeyboardShortcutsViewModel
+    #if PERSONAL_BUILD
+    /// The personal build's Tools pane — the library's Tools place and the player's debug drawer — over
+    /// the player's session, recording into Settings › Personal's trace folder with the library's BIOS.
+    @State private var personalTools: ToolsViewModel
+    #endif
     /// Applies the theme to the app at launch, on every change and when Increase Contrast changes.
     private let themeApplier: ThemeApplier
 
@@ -46,16 +55,40 @@ struct iStationApp: App {
         // own. Registered, so nothing is written to the app's defaults.
         UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
         let themeApplier = ThemeApplier()
+        #if PERSONAL_BUILD
+        // The recorder writes into the app's own Traces folder until Settings › Personal chooses another.
+        let recorder = TraceRecorderViewModel(folder: Self.tracesFolder, home: Self.tracesHome, bios: nil)
+        let settings = SettingsViewModel(
+            store: UserDefaultsSettingsStore(defaults: .standard), defaultTraceFolder: Self.tracesFolder, home: Self.homeFolder,
+            // Show in Finder makes the folder first, here in the app, which alone may write in its own data folder.
+            makeTraceFolder: { folder in try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true) },
+            onThemeChange: { theme in themeApplier.apply(theme) },
+            onTraceFolderChange: { folder in recorder.folder = folder }
+        )
+        recorder.folder = settings.traceFolder ?? Self.tracesFolder
+        #else
         let settings = SettingsViewModel(store: UserDefaultsSettingsStore(defaults: .standard)) { theme in
             themeApplier.apply(theme)
         }
+        #endif
         themeApplier.start(with: settings.theme)
         let session = ConsoleSession()
         let checkSession = ConsoleSession()
         // One library.json, kept by the BIOS screens and the library alike.
         let store = LibraryStore(url: Self.libraryURL)
+        #if PERSONAL_BUILD
+        // Settings › Personal reaches the player and the session's power-on through the app: a run opens
+        // with the debug drawer, and keeps the BIOS's putchar output, as its options say at the time.
+        let player = PlayerViewModel(session: session) { settings.showsDebugDrawer }
+        let starter: any ConsoleSessionPowerControls = PutcharPowerOn(session: session) { settings.keepsBIOSPutchar }
+        // A recording's job sheet covers the library as its own sheets do.
+        let isRecording: @MainActor () -> Bool = { recorder.isShowingJob }
+        #else
         let player = PlayerViewModel(session: session)
-        let pane = BIOSPaneViewModel(storage: LibraryBIOSStorage(store: store), session: session, home: Self.homeFolder) { run in
+        let starter: any ConsoleSessionPowerControls = session
+        let isRecording: @MainActor () -> Bool = { false }
+        #endif
+        let pane = BIOSPaneViewModel(storage: LibraryBIOSStorage(store: store), session: starter, home: Self.homeFolder) { run in
             player.started(PlayerRun(biosFileName: run.fileName, biosSize: run.size))
         }
         let check = BIOSCheckViewModel(session: checkSession, storage: LibraryBIOSStorage(store: store), onKept: { record in
@@ -69,8 +102,8 @@ struct iStationApp: App {
         // BIOS, and the Keyboard Shortcuts sheet cover the library as its own do: so nothing of the library
         // powers on the session meanwhile.
         let library = LibraryViewModel(
-            storage: LibraryStoreStorage(store: store), session: session, home: Self.homeFolder,
-            isCovered: { check.isChoosingFile || check.isShowingJob || pane.alert != nil || pane.isStarting || shortcuts.isShowing },
+            storage: LibraryStoreStorage(store: store), session: starter, home: Self.homeFolder,
+            isCovered: { check.isChoosingFile || check.isShowingJob || pane.alert != nil || pane.isStarting || shortcuts.isShowing || isRecording() },
             onRun: { run in
                 player.started(PlayerRun(
                     biosFileName: run.biosFileName, biosSize: run.biosSize,
@@ -88,6 +121,11 @@ struct iStationApp: App {
         _library = State(initialValue: library)
         _settings = State(initialValue: settings)
         _shortcuts = State(initialValue: shortcuts)
+        #if PERSONAL_BUILD
+        // A recording powers on with the library's kept BIOS, which MainWindow hands on as it changes.
+        recorder.bios = Self.traceBIOS(pane.record)
+        _personalTools = State(initialValue: ToolsViewModel(session: session, recorder: recorder))
+        #endif
         self.themeApplier = themeApplier
     }
 
@@ -96,6 +134,11 @@ struct iStationApp: App {
         // nor the tab bar's + opens a second window over the same player.
         Window(Self.windowTitle, id: Self.mainWindowID) {
             MainWindow(player: player, pane: pane, check: check, library: library, shortcuts: shortcuts, idleTitle: Self.windowTitle)
+                #if PERSONAL_BUILD
+                // The Tools pane, which the main window mounts as the library's Tools place and the
+                // player's debug drawer.
+                .environment(personalTools)
+                #endif
                 .appliesSettings(settings)
         }
         .defaultSize(width: Metrics.mac.windowWidth, height: Metrics.mac.windowHeight)
@@ -110,6 +153,16 @@ struct iStationApp: App {
             }
             LibraryCommands(library: library, isShown: { pane.hasBIOS }, isActive: { showsLibrary })
             KeyboardShortcutsCommands(viewModel: shortcuts, windowID: Self.mainWindowID)
+            #if PERSONAL_BUILD
+            // The personal build's Tools menu, after Console, as the Layout board's MENUS has it: Tools (⌘7),
+            // its first item, brings it; the player's Debug Drawer (⌥⌘D); and Record a Trace… (⇧⌘R),
+            // which shows the Tools place first.
+            CommandMenu(Shortcut.Menu.tools.title) {
+                LibraryMenuItem.place(.tools, of: library) { showsLibrary }
+                DebugDrawerMenuItem(viewModel: player) { MainWindow.playerShows(player: player, library: library) && !shortcuts.isShowing }
+                RecordTraceMenuItem(tools: personalTools, isActive: { showsLibrary && library.canAct }) { library.go(to: .tools) }
+            }
+            #endif
         }
 
         // Esc closes the two window scenes beside the main one, as the design's Esc closes any open window.
@@ -145,13 +198,17 @@ struct iStationApp: App {
         #endif
     }
 
-    /// The library, `library.json`, in this build's own Application Support folder: under the personal
-    /// build's own identifier, unsandboxed, and inside the App Store build's container.
-    static var libraryURL: URL {
+    /// This build's own data folder, in its Application Support folder: under the personal build's own
+    /// identifier, `local.istation.macos.personal`, unsandboxed, and inside the App Store build's
+    /// container (ADR 0025 §6).
+    static var dataFolder: URL {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support
-            .appendingPathComponent(Bundle.main.bundleIdentifier ?? "local.istation.macos", isDirectory: true)
-            .appendingPathComponent("library.json")
+        return support.appendingPathComponent(Bundle.main.bundleIdentifier ?? "local.istation.macos", isDirectory: true)
+    }
+
+    /// The library, `library.json`, in this build's own data folder.
+    static var libraryURL: URL {
+        dataFolder.appendingPathComponent("library.json")
     }
 
     /// The person's own home folder, so the BIOS pane and the library write the folders in it from "~" —
@@ -174,6 +231,11 @@ struct MainWindow: View {
     let library: LibraryViewModel
     let shortcuts: KeyboardShortcutsViewModel
     let idleTitle: String
+    #if PERSONAL_BUILD
+    /// The Tools pane, which the app hands in: the library's Tools place, and the debug drawer's values
+    /// and TTY.
+    @Environment(ToolsViewModel.self) private var personalTools
+    #endif
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -181,15 +243,32 @@ struct MainWindow: View {
             if Self.playerShows(player: player, library: library) {
                 PlayerView(viewModel: player)
                     .playerChrome(player, idleTitle: idleTitle)
+                    #if PERSONAL_BUILD
+                    // The drawer's content is the Tools pane's, which the player can't import; it follows
+                    // the player's session while it shows.
+                    .playerDebugDrawer(player, tty: { personalTools.ttyText }) {
+                        ConsoleValuesGrid(personalTools.special, columns: 2, style: .caption)
+                            .task { await personalTools.follow() }
+                    }
+                    #endif
             } else if pane.hasBIOS {
                 LibraryView(viewModel: library) {
                     BIOSPaneView(viewModel: pane, check: check)
+                } toolsPane: {
+                    // Nothing in an App Store build, which has no Tools place.
+                    #if PERSONAL_BUILD
+                    ToolsView(tools: personalTools)
+                    #endif
                 }
             } else {
                 WelcomeView(check: check) { openWindow(id: AppMenuCommands.acknowledgementsWindowID) }
                     .navigationTitle(idleTitle)
             }
         }
+        #if PERSONAL_BUILD
+        // A recording powers on with the BIOS the library keeps now: Choose Another BIOS…, or a moved one.
+        .onChange(of: pane.record) { _, record in personalTools.recorder.bios = iStationApp.traceBIOS(record) }
+        #endif
         .biosCheck(check)
         .keyboardShortcutsSheet(shortcuts)
         .playerFullScreen(player)

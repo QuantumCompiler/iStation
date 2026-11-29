@@ -51,13 +51,16 @@ private struct DetailsDisclosure: View {
 /// Exact text — a call, an error, a tool's report, a licence's notice — as the design shows it:
 /// monospaced, wrapped and selectable, on the content's fill inside a hairline edge, and always whole: it
 /// lifts any line limit set around it, which would otherwise reach its text through the environment. The
-/// alert's Details, the job sheet's output and each acknowledgement's full notice.
+/// alert's Details, the job sheet's output and each acknowledgement's full notice; on a pane, whose own
+/// fill is the content's, the raised fill instead, as the Tools pane's command is drawn.
 public struct CodeBlock: View {
     private let text: String
+    private let background: Color
 
-    /// A block showing `text` as it is.
-    public init(_ text: String) {
+    /// A block showing `text` as it is, on `background`: the content's fill, unless it sits on that fill.
+    public init(_ text: String, background: Color = Palette.content) {
         self.text = text
+        self.background = background
     }
 
     public var body: some View {
@@ -72,7 +75,7 @@ public struct CodeBlock: View {
             .padding(.vertical, Metrics.space2)
             .padding(.horizontal, Metrics.space3)
             .foregroundStyle(Palette.text)
-            .background(Palette.content, in: shape)
+            .background(background, in: shape)
             .overlay(shape.strokeBorder(Palette.separator))
     }
 }
@@ -88,6 +91,13 @@ public struct CodeBlock: View {
     .padding(Metrics.space5)
     .frame(width: Metrics.layout.alertWidth)
     .background(Palette.raised)
+}
+
+#Preview("Code on a pane") {
+    CodeBlock(#".build/release/istation-run run --bios "$HOME/Documents/Console/my-console-bios.bin" --frames 60"#, background: Palette.raised)
+        .padding(Metrics.space5)
+        .frame(width: Metrics.layout.alertWidth)
+        .background(Palette.content)
 }
 
 #Preview("Disclosure open") {

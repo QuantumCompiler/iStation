@@ -63,9 +63,11 @@ import Testing
     @Test("Today's shortcuts are on, and each to come is off until the item that brings it lands")
     func theOnesToComeAreOff() {
         let off = Shortcut.all.filter { !$0.isOn }
-        #expect(Set(off.map(\.id)) == ["ps1", "ps2", "memoryCards", "tools", "saveState", "loadState", "saveScreenshot", "debugDrawer", "recordTrace"])
-        #expect(Set(off.map(\.item)) == ["5f", "5g", "5h", "5k", "5l"])
+        #expect(Set(off.map(\.id)) == ["ps1", "ps2", "memoryCards", "saveState", "loadState", "saveScreenshot"])
+        #expect(Set(off.map(\.item)) == ["5g", "5h", "5k", "5l"])
+        // The personal build's own, which 5f turned on: Tools, the debug drawer and recording a trace.
         #expect(Set(Shortcut.all.filter(\.isPersonal).map(\.id)) == ["tools", "debugDrawer", "recordTrace"])
+        #expect(Shortcut.all.filter(\.isPersonal).allSatisfy { $0.isOn && $0.item == "5f" && $0.menu == .tools })
         #expect(Shortcut.all.filter(\.isPersonal).allSatisfy { $0.label.hasSuffix("(personal build)") })
         #expect(Shortcut.listed(inPersonalBuild: false) == Shortcut.all.filter { $0.isOn && !$0.isPersonal })
         #expect(Shortcut.listed(inPersonalBuild: true) == Shortcut.all.filter(\.isOn))
@@ -153,7 +155,8 @@ import Testing
     @Test("Each menu shortcut this build has is bound exactly once, in the command block of the menu its kind names, and nothing binds one it doesn't have")
     func eachMenuShortcutIsBoundOnce() throws {
         let source = try Self.source()
-        #expect(source.libraryPlaces.map(\.shortcut) == ["allGames", "recentlyPlayed", "bios"])
+        // The places LibraryPlace gives, Tools among them as its file is written, under #if PERSONAL_BUILD.
+        #expect(source.libraryPlaces.map(\.shortcut) == ["allGames", "recentlyPlayed", "bios", "tools"])
         let violations = source.violations(of: Self.everyShortcut)
         #expect(violations.isEmpty, "\(violations.joined(separator: "\n"))")
         let app = try String(contentsOf: Self.package.appendingPathComponent("apps/macos/Sources/iStationApp.swift"), encoding: .utf8)
@@ -286,19 +289,37 @@ import Testing
 
     @Test("The menu check holds a personal build's own shortcut to #if PERSONAL_BUILD, and leaves it out of the other build")
     func theMenuCheckKeepsAPersonalShortcutPersonal() throws {
-        // Tools (⌘7) as 5f will turn it on, in the Tools menu the personal build has.
-        let tools = Shortcut("tools", .library, "Tools (personal build)", .character("7"), .command, .menuItem(.tools), item: "5f", isOn: true, isPersonal: true)
-        let shortcuts = Self.everyShortcut.map { $0.id == tools.id ? tools : $0 }
+        // The Tools menu as 5f wrote it: Tools (⌘7), Debug Drawer (⌥⌘D) and Record a Trace… (⇧⌘R), each bound
+        // once in it under #if PERSONAL_BUILD, so a personal build has all three and the other build none.
+        let source = try Self.source()
+        let app = "apps/macos/Sources/iStationApp.swift"
+        #expect(source.violations(of: Self.everyShortcut, inPersonalBuild: true).isEmpty, "\(source.violations(of: Self.everyShortcut, inPersonalBuild: true))")
+        #expect(source.violations(of: Self.everyShortcut, inPersonalBuild: false).isEmpty, "\(source.violations(of: Self.everyShortcut, inPersonalBuild: false))")
+        let toolsMenu = source.bindings().filter { $0.place == .block("CommandMenu(Shortcut.Menu.tools.title)", .tools) }
+        #expect(Set(toolsMenu.map(\.name)) == ["tools", "debugDrawer", "recordTrace"] && toolsMenu.count == 3, "\(toolsMenu.map(\.name))")
+        #expect(toolsMenu.allSatisfy { $0.isPersonalOnly && !$0.isCompiled(inPersonalBuild: false) })
+        // Its guard taken away, the Tools place's item — a library item, whose binding no guard of its own
+        // holds — is a personal build's own bound outside it, and a build without it binds it. (The other
+        // two are views of personal-only files, which the compiler refuses in that build.)
+        let opening = "            #if PERSONAL_BUILD\n            // The personal build's Tools menu"
+        let closing = "{ library.go(to: .tools) }\n            }\n            #endif\n"
+        let opened = try Self.planted(opening, "            // The personal build's Tools menu", in: app)
+        let unguarded = try Self.planted(closing, "{ library.go(to: .tools) }\n            }\n", in: app, of: opened)
+        let binding = try Self.location(of: ".shortcut(place.shortcut)", in: "library/Views/LibraryCommands.swift", of: unguarded)
+        let site = try Self.location(of: "LibraryMenuItem.place(.tools, of: library)", in: app, of: unguarded)
+        let outside = "Tools (personal build) (⌘7) is a personal build's own, bound at \(binding) through \(site) outside #if PERSONAL_BUILD"
+        #expect(unguarded.violations(of: Self.everyShortcut, inPersonalBuild: true) == [outside])
+        #expect(unguarded.violations(of: Self.everyShortcut, inPersonalBuild: false) == [outside, "Tools (personal build) is bound in a build without it: a personal build's own sits under #if PERSONAL_BUILD"])
+        // A personal build's own bound outside its guard in a view of its own is caught too: Tools (⌘7) on a
+        // button in the library's toolbar.
         let help = "            KeyboardShortcutsCommands(viewModel: shortcuts, windowID: Self.mainWindowID)\n"
         let menu = "            CommandMenu(Shortcut.Menu.tools.title) {\n                Button(LibraryText.tools) { library.go(to: .tools) }\n                    .shortcut(.tools)\n            }\n"
-        let guarded = try Self.planted(help, help + "            #if PERSONAL_BUILD\n" + menu + "            #endif\n", in: "apps/macos/Sources/iStationApp.swift")
-        #expect(guarded.violations(of: shortcuts, inPersonalBuild: true).isEmpty, "\(guarded.violations(of: shortcuts, inPersonalBuild: true))")
-        #expect(guarded.violations(of: shortcuts, inPersonalBuild: false).isEmpty, "\(guarded.violations(of: shortcuts, inPersonalBuild: false))")
-        let unguarded = try Self.planted(help, help + menu, in: "apps/macos/Sources/iStationApp.swift")
-        let toolsAt = try Self.location(of: ".shortcut(.tools)", in: "apps/macos/Sources/iStationApp.swift", of: unguarded)
-        let outside = "Tools (personal build) (⌘7) is a personal build's own, bound at \(toolsAt) outside #if PERSONAL_BUILD"
-        #expect(unguarded.violations(of: shortcuts, inPersonalBuild: true) == [outside])
-        #expect(unguarded.violations(of: shortcuts, inPersonalBuild: false) == [outside, "Tools (personal build) is bound in a build without it: a personal build's own sits under #if PERSONAL_BUILD"])
+        let twice = try Self.planted(help, help + menu, in: app)
+        let plantedAt = try Self.location(of: "                    .shortcut(.tools)", in: app, of: twice)
+        #expect(twice.violations(of: Self.everyShortcut, inPersonalBuild: true) == [
+            "Tools (personal build) (⌘7) is bound 2 times in the menus",
+            "Tools (personal build) (⌘7) is a personal build's own, bound at \(plantedAt) outside #if PERSONAL_BUILD",
+        ])
     }
 
     @Test("The menu check fails on a library place dropped from the View menu, or put there as well as in its own")
@@ -308,8 +329,13 @@ import Testing
         #expect(dropped == ["Recently Played (⌘4) is bound 0 times in the menus"])
         let twice = try Self.planted("ForEach(LibraryPlace.Section.library.places) { place in", "ForEach(LibraryPlace.allCases) { place in", in: "library/Views/LibraryCommands.swift")
             .violations(of: Self.everyShortcut)
-        #expect(twice.count == 2 && twice[0] == "BIOS (⌘6) is bound 2 times in the menus"
-                && twice[1].hasPrefix("BIOS (⌘6) is bound in CommandGroup(before: .toolbar) at LibraryCommands.swift:"), "\(twice)")
+        let bios = twice.filter { $0.hasPrefix("BIOS (⌘6)") }
+        #expect(bios.count == 2 && bios[0] == "BIOS (⌘6) is bound 2 times in the menus"
+                && bios[1].hasPrefix("BIOS (⌘6) is bound in CommandGroup(before: .toolbar) at LibraryCommands.swift:"), "\(twice)")
+        // Every place is made there, Tools (⌘7) too, outside the guard its own menu keeps it under.
+        let tools = twice.filter { !$0.hasPrefix("BIOS (⌘6)") }
+        #expect(!tools.isEmpty && tools.allSatisfy { $0.hasPrefix("Tools (personal build)") }
+                && tools.contains { $0.hasSuffix("outside #if PERSONAL_BUILD") }, "\(twice)")
         // A place left out inside the ForEach can't be followed, so the check fails rather than count it.
         let site = "                    LibraryMenuItem.place(place, of: library, isActive: isActive)\n"
         let skippedSource = try Self.planted(site, "                    if place != .recentlyPlayed {\n    " + site + "                    }\n", in: "library/Views/LibraryCommands.swift")

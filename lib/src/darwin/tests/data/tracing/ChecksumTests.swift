@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import DataTracing
 import Testing
 
@@ -28,3 +29,4 @@ import Testing
         #expect(state.registerChecksum == 0x96DB_4701_0582_CEA9)
     }
 }
+#endif

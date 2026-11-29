@@ -31,7 +31,7 @@ public struct RetiredInstruction {
 }
 
 /// Watches every retired instruction. A release build uses `NoTracer`, which specializes the call
-/// to nothing; a personal build hands TraceKit a tracer (ADR 0016). The core never imports TraceKit.
+/// to nothing; a personal build hands TraceKit a tracer (ADR 0026). The core never imports TraceKit.
 public protocol R3000ATracer {
     static var isEnabled: Bool { get }
     mutating func retired(_ instruction: RetiredInstruction)

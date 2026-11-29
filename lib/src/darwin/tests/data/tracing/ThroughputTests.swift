@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import DataTracing
 import Foundation
 import SupportSandbox
 import Testing
 
 /// Writes and reads 100 million instruction records (2.5 GB) and prints the rates. Off by default;
-/// run with `ISTATION_BENCHMARK=1 swift test -c release --filter ThroughputTests`.
+/// run with `ISTATION_BENCHMARK=1 swift test -c release -Xswiftc -DTRACEKIT --filter ThroughputTests`
+/// (a release build has TraceKit only with `TRACEKIT`).
 @Suite struct ThroughputTests {
     @Test(.enabled(if: ProcessInfo.processInfo.environment["ISTATION_BENCHMARK"] != nil))
     func oneHundredMillionInstructionRecords() throws {
@@ -32,3 +34,4 @@ import Testing
         #expect(read == count)
     }
 }
+#endif

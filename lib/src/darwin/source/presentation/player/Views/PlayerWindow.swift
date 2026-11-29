@@ -132,8 +132,8 @@ private struct PlayerSubtitle: ViewModifier {
 }
 
 /// The toolbar as the design draws it in the player: Stop and go back to the library at the leading edge,
-/// then Pause or Resume and Reset, and after the design's separator Full screen, at the trailing edge,
-/// each naming its shortcut in its help.
+/// then Pause or Resume and Reset, and after the design's separator — in a personal build the Debug drawer
+/// (⌥⌘D), then — Full screen, at the trailing edge, each naming its shortcut in its help.
 private struct PlayerToolbar: ToolbarContent {
     let viewModel: PlayerViewModel
 
@@ -158,8 +158,11 @@ private struct PlayerToolbar: ToolbarContent {
             .disabled(!viewModel.canReset)
         }
         // A group of its own: macOS toolbars have no separator item, so the design's separator before
-        // Full screen is the gap between two groups.
+        // Full screen — and in a personal build the Debug drawer before it — is the gap between two groups.
         ToolbarItemGroup(placement: .primaryAction) {
+            #if PERSONAL_BUILD
+            PlayerDebugDrawerButton(viewModel: viewModel)
+            #endif
             Button { viewModel.toggleFullScreen() } label: {
                 Label("Full screen", systemImage: Symbols.fullScreen)
             }

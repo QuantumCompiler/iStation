@@ -8,7 +8,7 @@
 # ../projectpsx-trace/build.sh to have run. Writes into a temporary folder it prints.
 set -eu
 cd "$(dirname "$0")"
-swift build -c release --product istation-run >/dev/null
+swift build -c release -Xswiftc -DTRACEKIT --product istation-run >/dev/null
 WORK=$(mktemp -d /tmp/istation-cpu-check-XXXXXX)
 .build/release/istation-run cpu-check-image "$WORK/cpu-check.bin"
 ../projectpsx-trace/run.sh --bios "$WORK/cpu-check.bin" --frames 1 --instructions "$WORK/projectpsx.trace" --full-state-interval 1 >/dev/null

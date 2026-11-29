@@ -9,7 +9,7 @@
 - **The clean room**: core code comes only from ProjectPSX, iStation's own code and public documentation (psx-spx); a GPL emulator is a black box whose recorded VRAM may be compared, never read ([ADR 0013](../../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md)).
 - Business imports no Apple framework: the core hands pixels as plain values; Metal lives in Presentation.
 - Per-pixel code uses concrete types and no allocation per frame ([ADR 0015](../../../adrs/darwin/a-core-is-a-cpu-module-and-a-console-module.md) §4).
-- The VRAM snapshot is a personal-build tool ([ADR 0016](../../../adrs/darwin/two-build-routines-and-a-fresh-start.md)).
+- The VRAM snapshot is a personal-build tool ([ADR 0026](../../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md)).
 
 **Seam + files.**
 - Business, `ps1`: `PS1Console.picture: PS1Picture?` refreshed by `runFrame()` (width, height, 15- or 24-bit, the display area's pixels); under `PERSONAL_BUILD`, `vramSnapshot` (1024 × 512 at 16 bits).

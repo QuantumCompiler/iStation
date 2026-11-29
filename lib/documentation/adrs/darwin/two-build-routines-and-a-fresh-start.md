@@ -1,6 +1,6 @@
 # ADR 0016 — Every app has an App Store routine and a personal routine; the library app is retired
 
-**Status:** Accepted · **Date:** 2026-11-07 · Supersedes [ADR 0007](backwards-compatibility.md) for the retired library file
+**Status:** Superseded by [ADR 0026](two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) (2026-11-28): §2 amended, TraceKit's own sources compiling under `PERSONAL_BUILD || TRACEKIT`, `TRACEKIT` passed only by a tool's or a test run's release build, so the App Store routine's binaries carry no TraceKit though `EmuKit` links it; the rule otherwise carries · **Date:** 2026-11-07 · Supersedes [ADR 0007](backwards-compatibility.md) for the retired library file
 
 ## Context
 

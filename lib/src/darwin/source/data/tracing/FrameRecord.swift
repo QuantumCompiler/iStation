@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 /// One video frame's guest-visible state: what every source — the Swift port, ProjectPSX and
 /// SwanStation recorded from outside — can write (reference/trace-formats.md). 32 bytes after its tag.
 public struct FrameRecord: Equatable, Sendable {
@@ -23,3 +24,4 @@ public struct FrameRecord: Equatable, Sendable {
     static let tag: UInt8 = 0x03
     static let payloadSize = 32
 }
+#endif

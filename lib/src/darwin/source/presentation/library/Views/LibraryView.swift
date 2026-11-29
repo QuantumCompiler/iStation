@@ -8,33 +8,43 @@ import SwiftUI
 
 /// The library window, as the design draws it at the Today level (boards `Mac-LibraryEmpty`,
 /// `Mac-TodayLibrary`, `Mac-LibraryGrid`, `Mac-LibraryInspector`, `Mac-LibrarySearchEmpty`,
-/// `Mac-LibraryMissing`, `Mac-LibraryMin`): the sidebar's places beside the place shown — the games, in
-/// the table or the grid, with search and Game info in the toolbar, or the BIOS pane the app hands in —
-/// and the library's choosers, sheets and alerts over them. Its layout follows the design's Layout page:
-/// under 1,100 points of window Game info hides the sidebar, and the table drops Format under 880 points
-/// of content and Last played under 700, so it fits the window's least, 800 × 560: the games never get
-/// narrower than `gamesMinWidth`, which the least window holds beside the sidebar and Game info together.
-/// It looks for the games' files again whenever the app becomes active.
-public struct LibraryView<BIOSPane: View>: View {
+/// `Mac-LibraryMissing`, `Mac-LibraryMin`, and in a personal build `Mac-ToolsConsole`'s window): the
+/// sidebar's places beside the place shown — the games, in the table or the grid, with search and Game
+/// info in the toolbar, the BIOS pane the app hands in, or in a personal build the Tools pane it hands in,
+/// so the library imports no tool — and the library's choosers, sheets and alerts over them. Its layout
+/// follows the design's Layout page: under 1,100 points of window Game info hides the sidebar, and the
+/// table drops Format under 880 points of content and Last played under 700, so it fits the window's
+/// least, 800 × 560: the games never get narrower than `gamesMinWidth`, which the least window holds beside
+/// the sidebar and Game info together. It looks for the games' files again whenever the app becomes active.
+public struct LibraryView<BIOSPane: View, ToolsPane: View>: View {
     @Bindable private var viewModel: LibraryViewModel
     private let biosPane: BIOSPane
+    /// The Tools place's pane: the app's in a personal build, nothing in an App Store build, which has no
+    /// such place.
+    private let toolsPane: ToolsPane
     /// Shows a file in the Finder: the system's way in the app, nothing in the previews.
     private let reveal: @MainActor (URL) -> Void
     /// The window's width, which the layout's breakpoints read.
     @State private var windowWidth = Metrics.layout.windowWidth
     @FocusState private var isSearchFocused: Bool
 
-    /// The library over `viewModel`, its BIOS place drawing `biosPane`.
-    public init(viewModel: LibraryViewModel, @ViewBuilder biosPane: () -> BIOSPane) {
-        self.init(viewModel: viewModel, reveal: Finder.select, biosPane: biosPane)
+    /// The library over `viewModel`, its BIOS place drawing `biosPane` and its Tools place `toolsPane`: the
+    /// personal build's Tools pane, or nothing in an App Store build, which has no Tools place (ADR 0026),
+    /// so the app writes one library in either build.
+    public init(viewModel: LibraryViewModel, @ViewBuilder biosPane: () -> BIOSPane, @ViewBuilder toolsPane: () -> ToolsPane) {
+        self.init(viewModel: viewModel, reveal: Finder.select, biosPane: biosPane, toolsPane: toolsPane)
     }
 
-    /// The library, showing files through `reveal`: the previews pass one that does nothing, so no preview
-    /// reaches the Finder.
-    init(viewModel: LibraryViewModel, reveal: @escaping @MainActor (URL) -> Void, @ViewBuilder biosPane: () -> BIOSPane) {
+    /// The library, showing files through `reveal` — the previews pass one that does nothing, so no
+    /// preview reaches the Finder — its BIOS place drawing `biosPane` and its Tools place `toolsPane`.
+    init(
+        viewModel: LibraryViewModel, reveal: @escaping @MainActor (URL) -> Void,
+        @ViewBuilder biosPane: () -> BIOSPane, @ViewBuilder toolsPane: () -> ToolsPane
+    ) {
         self.viewModel = viewModel
         self.reveal = reveal
         self.biosPane = biosPane()
+        self.toolsPane = toolsPane()
     }
 
     public var body: some View {
@@ -63,8 +73,8 @@ public struct LibraryView<BIOSPane: View>: View {
         }
     }
 
-    /// The place shown: the games, with their toolbar, search and Game info; or the BIOS pane, which titles
-    /// the window itself.
+    /// The place shown: the games, with their toolbar, search and Game info; the BIOS pane, which titles
+    /// the window itself; or the Tools pane, under the place's title and "Personal build only".
     @ViewBuilder private func detail(_ layout: LibraryLayout) -> some View {
         if viewModel.place.listsGames {
             // A least width no wider than the least window holds beside the sidebar — which the split view
@@ -90,8 +100,14 @@ public struct LibraryView<BIOSPane: View>: View {
                     GameInfoView(viewModel: viewModel, reveal: reveal)
                         .inspectorColumnWidth(Metrics.layout.inspector)
                 }
-        } else {
+        } else if viewModel.place == .bios {
             biosPane
+        } else {
+            // The Tools place, which only a personal build has.
+            toolsPane
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .navigationTitle(viewModel.windowTitle)
+                .navigationSubtitle(viewModel.windowSubtitle)
         }
     }
 
@@ -112,6 +128,19 @@ public struct LibraryView<BIOSPane: View>: View {
             get: { viewModel.showsInfo },
             set: { if $0 != viewModel.showsInfo { viewModel.toggleInfo() } }
         )
+    }
+}
+
+extension LibraryView where ToolsPane == EmptyView {
+    /// The library over `viewModel`, its BIOS place drawing `biosPane`: an App Store build's, which has no
+    /// Tools place.
+    public init(viewModel: LibraryViewModel, @ViewBuilder biosPane: () -> BIOSPane) {
+        self.init(viewModel: viewModel, reveal: Finder.select, biosPane: biosPane) { EmptyView() }
+    }
+
+    /// The library, showing files through `reveal`, with no Tools pane: the previews'.
+    init(viewModel: LibraryViewModel, reveal: @escaping @MainActor (URL) -> Void, @ViewBuilder biosPane: () -> BIOSPane) {
+        self.init(viewModel: viewModel, reveal: reveal, biosPane: biosPane) { EmptyView() }
     }
 }
 
@@ -340,5 +369,17 @@ private struct PreviewLibraryWindow: View {
     PreviewLibraryWindow(viewModel: PreviewLibrary.opening())
         .inPreviewWindow()
 }
+
+#if PERSONAL_BUILD
+#Preview("Tools place") {
+    // The app hands in the Tools pane, which the library can't import: a stand-in shows where it goes.
+    LibraryView(viewModel: PreviewLibrary.tools(), reveal: { _ in }) {
+        Text(LibraryPlace.bios.title)
+    } toolsPane: {
+        Text(LibraryPlace.tools.title)
+    }
+    .inPreviewWindow()
+}
+#endif
 #endif
 #endif

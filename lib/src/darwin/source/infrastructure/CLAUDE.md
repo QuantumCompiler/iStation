@@ -4,7 +4,7 @@
 
 **Modules:** `bytes` (little-endian reads over byte buffers)
 
-**May depend on:** Infrastructure only, and system frameworks that draw nothing (Foundation) — never SwiftUI, AppKit or UIKit. Nothing in the package starts a process or loads code at runtime ([ADR 0022](../../../../documentation/adrs/darwin/nothing-starts-a-process-or-loads-code-at-runtime.md)), and nothing reaches the real home folder ([ADR 0019](../../../../documentation/adrs/darwin/tests-live-in-the-layer-of-what-they-test.md)).
+**May depend on:** Infrastructure only, and system frameworks that draw nothing (Foundation) — never SwiftUI, AppKit or UIKit. Nothing in the package starts a process or loads code at runtime ([ADR 0022](../../../../documentation/adrs/darwin/nothing-starts-a-process-or-loads-code-at-runtime.md)), and nothing reaches the real home folder ([ADR 0025](../../../../documentation/adrs/darwin/tests-live-in-their-layer-and-the-apps-reach-only-their-own-folders.md)).
 
 **Enforced by:** one SwiftPM target per module, generated from the module map in `lib/src/darwin/Package.swift`, and `ArchitectureTests` (`lib/src/darwin/tests/architecture/`), run by `swift test`.
 

@@ -9,7 +9,7 @@ import BusinessR3000A
 /// `PS1Console` with a tracer: the same members, over a machine that hands every retired instruction
 /// to `Tracer`, for a personal build's trace recordings — TraceKit's instruction and frame records,
 /// as `istation-run run` writes them. `PS1Console` stays fixed to `NoTracer`, so the App Store build's
-/// specialization is untouched; this type exists only in personal builds (ADR 0016). The tracer that
+/// specialization is untouched; this type exists only in personal builds (ADR 0026). The tracer that
 /// turns retired instructions into TraceKit's records lives outside the core, which never imports TraceKit.
 public final class PS1TracingConsole<Tracer: R3000ATracer> {
     /// The console's name, as the player shows it: `PS1Console`'s.

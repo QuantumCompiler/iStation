@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
-import DataTracing
+#if PERSONAL_BUILD || TRACEKIT
+@testable import DataTracing
 import Foundation
 import SupportSandbox
 import Testing
@@ -17,6 +18,44 @@ import Testing
 
     private func instructions(_ count: Int) -> [InstructionRecord] {
         (0..<count).map { InstructionRecord(pc: 0xBFC0_0000 + UInt32($0) * 4, word: UInt32($0), cycles: UInt64($0), registerChecksum: UInt64($0)) }
+    }
+
+    @Test func aCancelledTaskStopsTheComparison() async throws {
+        let sandbox = try Sandbox()
+        let records = instructions(10).map(TraceRecord.instruction)
+        let a = try trace(records, "a", in: sandbox)
+        let b = try trace(records, "b", in: sandbox)
+        let outcome = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return Result { try TraceDiff.firstDivergence(a, b) }
+        }.value
+        #expect(throws: CancellationError.self) { try outcome.get() }
+        #expect(try TraceDiff.firstDivergence(a, b) == nil, "outside a cancelled task it reads to the end")
+    }
+
+    @Test func aComparisonCancelledWhileReadingStopsAtItsNextLook() async throws {
+        let sandbox = try Sandbox()
+        let interval = TraceDiff.cancellationInterval
+        let records = instructions(2 * interval + 10).map(TraceRecord.instruction)
+        let a = try trace(records, "a", in: sandbox)
+        let b = try trace(records, "b", in: sandbox)
+        // Cancelled just past its first look, and just past its second: each time it reads on only to the
+        // next, a known number of records later, and stops there.
+        for cancelledAt in [1, interval + 1] {
+            let (outcome, read) = await Task {
+                var read = 0
+                let outcome = Result {
+                    try TraceDiff.firstDivergence(a, b, ignoringCycles: false) { index in
+                        read = index + 1
+                        if index == cancelledAt { withUnsafeCurrentTask { $0?.cancel() } }
+                    }
+                }
+                return (outcome, read)
+            }.value
+            #expect(throws: CancellationError.self, "cancelled after record \(cancelledAt)") { try outcome.get() }
+            let nextLook = (cancelledAt / interval + 1) * interval
+            #expect(read == nextLook, "cancelled after record \(cancelledAt), it reads to record \(nextLook), its next look, of \(records.count)")
+        }
     }
 
     @Test func identicalTracesDoNotDiverge() throws {
@@ -77,3 +116,4 @@ import Testing
         #expect(throws: TraceError.granularityMismatch) { try TraceDiff.firstDivergence(a, b) }
     }
 }
+#endif

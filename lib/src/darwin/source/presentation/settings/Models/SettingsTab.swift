@@ -8,7 +8,7 @@ public enum SettingsTab: String, CaseIterable, Identifiable, Sendable {
     /// The theme and the text size.
     case appearance
     #if PERSONAL_BUILD
-    /// The personal build's own options (ADR 0016): it exists only in personal builds, so an App Store
+    /// The personal build's own options (ADR 0026): it exists only in personal builds, so an App Store
     /// build reads a remembered Personal tab as Appearance.
     case personal
     #endif

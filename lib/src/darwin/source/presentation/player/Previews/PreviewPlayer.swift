@@ -113,6 +113,18 @@ enum PreviewPlayer {
         return player
     }
 
+    #if PERSONAL_BUILD
+    /// Paused at frame 1,234 with the debug drawer open, as `Mac-PlayerDebug` draws it (personal builds
+    /// only): a run that opens with it, as Settings › Personal's default has it.
+    static func debugDrawer() -> PlayerViewModel {
+        let snapshot = ConsoleSessionSnapshot(state: .paused, frame: 1_234)
+        let player = PlayerViewModel(session: PreviewSession(snapshot)) { true }
+        player.started(bios)
+        player.show(snapshot)
+        return player
+    }
+    #endif
+
     /// A player told `run` started, showing `snapshot` at once rather than when its stream first
     /// delivers, so a preview draws its state from the first frame.
     private static func playing(_ run: PlayerRun, _ snapshot: ConsoleSessionSnapshot) -> PlayerViewModel {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 /// FNV-1a, 64-bit: the checksum every trace source computes the same way, over little-endian
 /// bytes (reference/trace-formats.md). Chosen for being trivial to write identically in Swift, C#
 /// and C, not for strength.
@@ -46,3 +47,4 @@ public enum RegisterChecksum {
         return checksum.value
     }
 }
+#endif

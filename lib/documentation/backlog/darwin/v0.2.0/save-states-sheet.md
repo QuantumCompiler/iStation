@@ -8,7 +8,7 @@
 - **Game info:** shows how many saves a game has.
 
 **Core constraint(s).**
-- A save state carries its version; an older one is refused with a message ([ADR 0016](../../../adrs/darwin/two-build-routines-and-a-fresh-start.md) §5).
+- A save state carries its version; an older one is refused with a message ([ADR 0026](../../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) §5).
 - View-models import no UI toolkit; slot files are an injected store.
 - Nothing is saved without the person asking: no automatic save on Stop.
 

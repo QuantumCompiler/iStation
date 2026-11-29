@@ -9,7 +9,7 @@ import Testing
 /// `library.json` through `LibraryStore`, every file inside a `Sandbox`: the round trip, an empty
 /// library before the first save, corrupt, foreign and newer files refused and left as they are, and
 /// the recorded shapes in `Fixtures/` decoding with defaults — version 1's, which this build reads and
-/// saves again as version 2, and version 2's, pinned both ways (ADR 0016 §5). The games' own calls are
+/// saves again as version 2, and version 2's, pinned both ways (ADR 0026 §5). The games' own calls are
 /// `LibraryGamesTests`'.
 @Suite struct LibraryStoreTests {
     /// The recorded fixtures, beside this file: read from the repository, never written.

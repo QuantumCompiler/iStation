@@ -39,9 +39,10 @@ let modules: [Module] = [
     Module(.presentation, "Acknowledgements", uses: ["PresentationStyles"]),
     Module(.presentation, "Settings", uses: ["PresentationStyles"], testSupport: ["SupportSandbox"]),
     Module(.presentation, "Shortcuts", uses: ["PresentationStyles"]),
+    Module(.presentation, "Tools", uses: ["BusinessPS1", "BusinessR3000A", "BusinessSession", "DataTracing", "PresentationStyles"], testSupport: ["SupportMIPS", "SupportSandbox"]),
 ]
 
-/// Shared test fixtures and fakes, each at the lowest layer whose tests use it (ADR 0019).
+/// Shared test fixtures and fakes, each at the lowest layer whose tests use it (ADR 0025).
 /// A row becomes a library target `Support<Name>` built from tests/support/<name in lowercase>/.
 let testSupport: [Support] = [
     Support(.infrastructure, "Sandbox"),
@@ -50,21 +51,27 @@ let testSupport: [Support] = [
     Support(.business, "R3000ATrace", uses: ["BusinessR3000A", "DataTracing"]),
 ]
 
-/// The library products the apps in iStation.xcodeproj link (ADR 0016). The apps are the entry
+/// The library products the apps in iStation.xcodeproj link (ADR 0026). The apps are the entry
 /// points: nothing in the package is an executable, and nothing imports an app.
 let products: [Product] = [
     .library(name: "PS1Core", targets: ["BusinessR3000A", "BusinessPS1", "BusinessSession"]),
-    .library(name: "EmuKit", targets: ["DataLibrary", "PresentationStyles", "PresentationPlayer", "PresentationBIOS", "PresentationLibrary", "PresentationAcknowledgements", "PresentationSettings", "PresentationShortcuts"]),
-    // Personal builds only: no app links it in its App Store routine (ADR 0016).
+    .library(name: "EmuKit", targets: ["DataLibrary", "PresentationStyles", "PresentationPlayer", "PresentationBIOS", "PresentationLibrary", "PresentationAcknowledgements", "PresentationSettings", "PresentationShortcuts", "PresentationTools"]),
+    // Personal builds only: no app links it itself. EmuKit depends on it through PresentationTools, every file
+    // of which sits under #if PERSONAL_BUILD, and Xcode links a product into every configuration of an app, so
+    // its every file sits wholly inside #if PERSONAL_BUILD || TRACEKIT (ADR 0026, item 5f; ArchitectureTests'
+    // traceKitCompilesOnlyWhereItIsWanted): the App Store routine compiles it empty, and its Release binaries,
+    // macOS and iOS, hold no DataTracing or PresentationTools symbol (nm -m, measured 2026-11-28; 480 of
+    // TraceKit's before). A tool's release build — istation-run's — has it only with -Xswiftc -DTRACEKIT.
     .library(name: "TraceKit", targets: ["DataTracing"]),
 ]
 
-/// `PERSONAL_BUILD` guards every tool and debug view (ADR 0016). The personal routine builds the
+/// `PERSONAL_BUILD` guards every tool and debug view (ADR 0026). The personal routine builds the
 /// package in its debug configuration, the App Store routine in release, so release code never sees it.
+/// TraceKit's files also compile under `TRACEKIT`, which only a tool's or a test run's `-Xswiftc -DTRACEKIT` defines.
 let settings: [SwiftSetting] = [.define("PERSONAL_BUILD", .when(configuration: .debug))]
 
 /// The fixtures in a module's test directory, by test target: a persisted format's recorded shapes —
-/// each released one, never edited (ADR 0016 §5) — and the made-up records its defaults are tested
+/// each released one, never edited (ADR 0026 §5) — and the made-up records its defaults are tested
 /// with. Its tests read them from the repository by `#filePath`, so SwiftPM leaves them out of the
 /// target instead of warning that they are unhandled.
 let testFixtures: [String: [String]] = ["DataLibraryTests": ["Fixtures"]]
@@ -128,7 +135,7 @@ let package = Package(
     } + testSupport.map { support in
         .target(name: support.target, dependencies: dependencies(support.uses), path: support.path, swiftSettings: settings)
     } + [
-        // The layering, layer-context and project-rule checks (ADRs 0002, 0013, 0014, 0016, 0017, 0019, 0021–0024). Reads files only.
+        // The layering, layer-context and project-rule checks (ADRs 0002, 0013, 0014, 0017, 0021–0026). Reads files only.
         .testTarget(name: "ArchitectureTests", path: "tests/architecture"),
     ]
 )

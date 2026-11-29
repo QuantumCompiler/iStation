@@ -13,7 +13,7 @@ Split before building: one document for the state format and `PS1Console`'s memb
 
 **Core constraint(s).**
 - **The clean room**: iStation's own code over the ported devices; no GPL emulator's save-state format is read or copied ([ADR 0013](../../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md)).
-- A save state carries its version, and an older one is refused with a message; each released shape gets a recorded fixture its tests read, never edited ([ADR 0016](../../../adrs/darwin/two-build-routines-and-a-fresh-start.md) §5).
+- A save state carries its version, and an older one is refused with a message; each released shape gets a recorded fixture its tests read, never edited ([ADR 0026](../../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) §5).
 - Business imports no Apple framework: the state is bytes the app writes.
 - Saving and loading happen between frames, never inside the hot loop.
 

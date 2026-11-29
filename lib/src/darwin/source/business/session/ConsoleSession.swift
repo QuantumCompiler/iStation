@@ -8,7 +8,7 @@ import BusinessPS1
 /// retires (6a), so the snapshot carries the instructions run and the debug values.
 typealias SessionConsole = PS1TracingConsole<InstructionCounter>
 #else
-/// The console an App Store build's session runs: `PS1Console`, untouched (ADR 0016).
+/// The console an App Store build's session runs: `PS1Console`, untouched (ADR 0026).
 typealias SessionConsole = PS1Console
 #endif
 

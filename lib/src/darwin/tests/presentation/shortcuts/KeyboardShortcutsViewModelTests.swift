@@ -27,18 +27,21 @@ import Testing
 
     @Test(arguments: [false, true])
     func todayItListsTheKeysWhoseFeaturesExist(personalBuild: Bool) {
-        // Today the personal build's own shortcuts are all to come (5f), so both builds list the same.
+        // The builds differ by the personal build's own three, which 5f turned on: Tools, the debug drawer
+        // and recording a trace.
         let sheet = KeyboardShortcutsViewModel(shortcuts: Shortcut.listed(inPersonalBuild: personalBuild))
         #expect(sheet.sections.map(\.title) == ["Library", "Playing", "Windows", "Jobs and tools"])
+        let personal = { (label: String) in personalBuild ? [label] : [] }
         #expect(labels(sheet) == [
             "Library": [
                 "Add Games…", "Add Folder…", "Search", "All Games", "Recently Played", "BIOS",
+            ] + personal("Tools (personal build)") + [
                 "Show or hide the sidebar", "Show or hide game info", "Play the selected game", "Move the selection",
                 "Remove from Library…",
             ],
-            "Playing": ["Pause or resume", "Reset…", "Full screen", "Stop playing…"],
+            "Playing": ["Pause or resume", "Reset…", "Full screen"] + personal("Debug drawer (personal build)") + ["Stop playing…"],
             "Windows": ["Settings", "Acknowledgements", "Keyboard Shortcuts", "Close a window, sheet or alert"],
-            "Jobs and tools": ["Stop the running job"],
+            "Jobs and tools": ["Stop the running job"] + personal("Record a trace (personal build)"),
         ])
     }
 

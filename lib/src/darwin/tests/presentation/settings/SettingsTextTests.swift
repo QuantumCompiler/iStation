@@ -32,6 +32,10 @@ import Testing
             "['personal', '\(SettingsText.personal)', 'person']",
             ">\(SettingsText.showDebugDrawer)</label>", ">\(SettingsText.keepBIOSPutchar)</label>",
             ">\(SettingsText.personalOnly)</span>",
+            // The trace folder's row (5f): the app's own folder, then Show in Finder and Choose….
+            "<span>\(SettingsText.traceFolder)</span>",
+            #"<span class="mono cap">~/Library/Application Support/local.istation.macos.personal/Traces</span>"#,
+            #"<button class="btn" onClick="{{ act.finder }}">\#(SettingsText.showInFinder)</button><button class="btn" onClick="{{ act.toastChooseFolder }}">\#(SettingsText.choose)</button>"#,
         ]
         #endif
         for word in words {

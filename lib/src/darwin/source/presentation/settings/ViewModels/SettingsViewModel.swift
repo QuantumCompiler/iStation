@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+import Foundation
 import Observation
 import PresentationStyles
 
@@ -26,6 +27,24 @@ public final class SettingsViewModel {
     /// Whether a run keeps what the BIOS prints through its putchar (personal builds only; the capture
     /// is 5f's). On unless the person turned it off, as the design has it.
     public private(set) var keepsBIOSPutchar: Bool
+    /// Where the Tools pane's recordings write their traces (personal builds only): a folder chosen
+    /// through the file picker, kept by its bookmark, else the app's own Traces folder; nil while the app
+    /// hands in no folder of its own and none was chosen.
+    public var traceFolder: URL? { chosenTraceFolder ?? defaultTraceFolder }
+    /// Whether the file picker choosing the trace folder is open: Choose…, which the view binds
+    /// `.fileImporter` to.
+    public var isChoosingTraceFolder = false
+    /// The folder chosen through the file picker and kept by its bookmark; nil for the app's own.
+    private var chosenTraceFolder: URL?
+    /// The app's own Traces folder, which the app hands in.
+    @ObservationIgnored private var defaultTraceFolder: URL?
+    /// The person's home folder, which the trace folder is written from as "~".
+    @ObservationIgnored private var home: String?
+    /// Told of each trace folder chosen, which the app hands to the Tools pane's recorder.
+    @ObservationIgnored private var onTraceFolderChange: @MainActor (URL) -> Void = { _ in }
+    /// Makes the trace folder, with its parents, for Show in Finder: the app hands in the file system's
+    /// own, the previews one that makes nothing, as they write nowhere.
+    @ObservationIgnored private var makeTraceFolder: @MainActor (URL) throws -> Void = { _ in }
     #endif
 
     @ObservationIgnored private let store: any SettingsStore
@@ -42,8 +61,29 @@ public final class SettingsViewModel {
         #if PERSONAL_BUILD
         showsDebugDrawer = store.bool(forKey: Key.debugDrawer) ?? true
         keepsBIOSPutchar = store.bool(forKey: Key.keepBIOSPutchar) ?? true
+        chosenTraceFolder = keptTraceFolder()
         #endif
     }
+
+    #if PERSONAL_BUILD
+    /// The settings kept in `store`, as `init(store:onThemeChange:)` reads them, with Settings ›
+    /// Personal's trace folder (personal builds only): `defaultTraceFolder`, the app's own Traces folder,
+    /// until the person chooses another, written from `home` as "~", each one chosen handed to
+    /// `onTraceFolderChange`, and made, when Show in Finder needs it there, by `makeTraceFolder`. Nothing
+    /// here locates or makes a folder: the app hands in its own, and the file system's way to make one.
+    public convenience init(
+        store: any SettingsStore, defaultTraceFolder: URL, home: String?,
+        makeTraceFolder: @escaping @MainActor (URL) throws -> Void,
+        onThemeChange: @escaping @MainActor (Theme) -> Void = { _ in },
+        onTraceFolderChange: @escaping @MainActor (URL) -> Void = { _ in }
+    ) {
+        self.init(store: store, onThemeChange: onThemeChange)
+        self.defaultTraceFolder = defaultTraceFolder
+        self.home = home
+        self.makeTraceFolder = makeTraceFolder
+        self.onTraceFolderChange = onTraceFolderChange
+    }
+    #endif
 
     // MARK: What the window lists
 
@@ -88,6 +128,54 @@ public final class SettingsViewModel {
         store.set(keeps, forKey: Key.keepBIOSPutchar)
         keepsBIOSPutchar = keeps
     }
+
+    /// Opens the file picker for the trace folder: Choose….
+    public func chooseTraceFolder() {
+        isChoosingTraceFolder = true
+    }
+
+    /// Makes `folder`, which the file picker gave, the trace folder: kept by its bookmark — a plain one,
+    /// since the personal build that has this tab is unsandboxed — and handed on to the recorder. A folder
+    /// whose bookmark can't be made is used until the app quits, and the one kept before stays kept.
+    public func useTraceFolder(_ folder: URL) {
+        isChoosingTraceFolder = false
+        if let bookmark = try? folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            store.set(bookmark.base64EncodedString(), forKey: Key.traceFolder)
+        }
+        chosenTraceFolder = folder
+        onTraceFolderChange(folder)
+    }
+
+    /// The trace folder, for Show in Finder: made first, through the `makeTraceFolder` the app hands in,
+    /// if it isn't there yet — the app's own Traces folder is made by the first recording otherwise — and
+    /// nil when there is none, or it can't be made.
+    public func traceFolderToShow() -> URL? {
+        guard let folder = traceFolder else { return nil }
+        guard (try? makeTraceFolder(folder)) != nil else { return nil }
+        return folder
+    }
+
+    /// The trace folder as the design writes a folder: from "~" inside the home folder; empty for none.
+    public var traceFolderShown: String {
+        traceFolder.map { Folders.shown($0.standardized.path, home: home) } ?? ""
+    }
+
+    /// The folder the kept bookmark leads to; nil for none, for a stored value that isn't a bookmark, and
+    /// for one that leads nowhere now, which all read as the default, the app's own folder. A bookmark the
+    /// system calls stale is made again where its folder is now, and kept.
+    private func keptTraceFolder() -> URL? {
+        guard let kept = store.string(forKey: Key.traceFolder), let bookmark = Data(base64Encoded: kept) else { return nil }
+        var isStale = false
+        // Without mounting, as `KeptFile` resolves its bookmarks: a folder on a disc or server that isn't
+        // there reads as the default, never a volume mounted at launch.
+        guard let folder = try? URL(resolvingBookmarkData: bookmark, options: [.withoutUI, .withoutMounting], relativeTo: nil, bookmarkDataIsStale: &isStale) else {
+            return nil
+        }
+        if isStale, let again = try? folder.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            store.set(again.base64EncodedString(), forKey: Key.traceFolder)
+        }
+        return folder
+    }
     #endif
 
     // MARK: Keys
@@ -105,6 +193,9 @@ public final class SettingsViewModel {
         static let debugDrawer = "debugDrawer"
         /// Keeping the BIOS's putchar output, a flag.
         static let keepBIOSPutchar = "keepBIOSPutchar"
+        /// The trace folder chosen through the file picker: its bookmark's bytes, base64, as a string,
+        /// so the store needs no kind of value beyond its strings and flags.
+        static let traceFolder = "traceFolder"
         #endif
     }
 }

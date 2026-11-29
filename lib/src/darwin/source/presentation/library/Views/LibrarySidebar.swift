@@ -6,8 +6,9 @@ import PresentationStyles
 import SwiftUI
 
 /// The library window's sidebar at the Today level, as the design draws it: under Library, All Games and
-/// Recently Played with how many games each holds; under Console, the BIOS. Each row names its shortcut
-/// in its help (⌘1, ⌘4, ⌘6); choosing one shows that place, and does nothing under a sheet or an alert.
+/// Recently Played with how many games each holds; under Console, the BIOS; and in a personal build,
+/// under Personal build, Tools. Each row names its shortcut in its help (⌘1, ⌘4, ⌘6, ⌘7); choosing one
+/// shows that place, and does nothing under a sheet or an alert.
 struct LibrarySidebar: View {
     let viewModel: LibraryViewModel
 

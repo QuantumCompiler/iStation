@@ -69,7 +69,7 @@ public enum GameFormat: Sendable, Hashable, Codable {
 /// A game the library keeps: where the user's file is, what kind it is, and what the library knows of
 /// it. The file is reached again through `bookmark`, never copied; its name and folder are what the
 /// library shows, recorded when it was added and again whenever it is found somewhere else. A field
-/// absent from the file decodes with its default (ADR 0016 §5).
+/// absent from the file decodes with its default (ADR 0026 §5).
 public struct GameRecord: Sendable, Equatable, Identifiable, Codable {
     /// The game's own identifier, which the store's calls name it by: made when it is added, kept for
     /// good. A record without one is given one made from its file's path and bookmark, so it is the same

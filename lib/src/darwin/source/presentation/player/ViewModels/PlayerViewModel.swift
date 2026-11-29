@@ -49,6 +49,14 @@ public final class PlayerViewModel {
     public private(set) var isFullScreen = false
     /// The question Reset or Stop is asking, while its alert is open.
     public private(set) var confirmation: Confirmation?
+    #if PERSONAL_BUILD
+    /// Whether the debug drawer shows beside the screen (personal builds only, ADR 0026): as Settings ›
+    /// Personal says when a run starts, then as ⌥⌘D and the toolbar's Debug drawer leave it.
+    public private(set) var isShowingDebugDrawer = false
+    /// Whether a run opens with the debug drawer: Settings › Personal's option, which the app reads, so
+    /// the player imports no Settings. Read at each run's start.
+    @ObservationIgnored private var opensDebugDrawer: @MainActor () -> Bool = { false }
+    #endif
 
     private let session: any ConsoleSessionControls
     /// The task following the session's snapshots for the current run.
@@ -60,6 +68,17 @@ public final class PlayerViewModel {
     public init(session: any ConsoleSessionControls) {
         self.session = session
     }
+
+    #if PERSONAL_BUILD
+    /// A player for `session` whose runs open with the debug drawer while `opensDebugDrawer` says so —
+    /// Settings › Personal's "Show the debug drawer while playing", which the app hands in. Personal
+    /// builds only; a player made with `init(session:)` — the iOS app's, which has no drawer, and the
+    /// previews' — opens without it.
+    public convenience init(session: any ConsoleSessionControls, opensDebugDrawer: @escaping @MainActor () -> Bool) {
+        self.init(session: session)
+        self.opensDebugDrawer = opensDebugDrawer
+    }
+    #endif
 
     deinit {
         // The follow holds the session, and a paused session sends no snapshot that would end it, so a
@@ -79,6 +98,9 @@ public final class PlayerViewModel {
     public func started(_ run: PlayerRun) {
         self.run = run
         confirmation = nil
+        #if PERSONAL_BUILD
+        isShowingDebugDrawer = opensDebugDrawer()
+        #endif
         following?.cancel()
         let session = self.session
         following = Task { [weak self] in
@@ -171,6 +193,19 @@ public final class PlayerViewModel {
     public func fullScreenDidChange(_ isFullScreen: Bool) {
         self.isFullScreen = isFullScreen
     }
+
+    #if PERSONAL_BUILD
+    /// Shows or hides the debug drawer: ⌥⌘D, and the toolbar's Debug drawer (personal builds only). Only
+    /// while playing, with no question open, as the design's key acts; until the next run starts, which
+    /// opens it as Settings › Personal says.
+    public func toggleDebugDrawer() {
+        guard canToggleDebugDrawer else { return }
+        isShowingDebugDrawer.toggle()
+    }
+
+    /// Whether the debug drawer's command applies: playing, with no question open.
+    public var canToggleDebugDrawer: Bool { isPlaying && confirmation == nil }
+    #endif
 
     // MARK: - What the screen shows
 

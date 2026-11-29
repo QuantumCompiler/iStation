@@ -8,7 +8,7 @@ iStation's own code, MIT. No emulator code: Apple's APIs only (`NSOpenPanel`, UR
 
 ## What it does
 
-The probe is one sandboxed window, signed with the hardened runtime ([ADR 0016](../../../../documentation/adrs/darwin/two-build-routines-and-a-fresh-start.md)), in two variants:
+The probe is one sandboxed window, signed with the hardened runtime ([ADR 0026](../../../../documentation/adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md)), in two variants:
 
 | Variant | Entitlements | Identifier (its own container) |
 |---|---|---|
