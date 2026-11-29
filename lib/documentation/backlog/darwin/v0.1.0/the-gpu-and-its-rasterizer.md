@@ -41,27 +41,27 @@
 - **In house**: the GPU's timing and status, ported in v0.0.1 with their divergences listed in its comments (`GPU.swift`); DMA's word-at-a-time delivery (`DMA.swift:1–23`); `PS1Bus.withRAM` for the VRAM accessor.
 - **Public documentation**: psx-spx's GPU chapters: VRAM, the render commands for polygons, lines and rectangles, the rendering attributes (dithering, semi-transparency, the texture window and the mask bit), the memory transfer commands, the GP1 display commands and the status register.
 - **The open tests**: ps1-tests' `gpu/` folder at `f727802fead1` holds 18 tests, 12 with a `vram.png` and 4 with a `psx.log`. Its README doesn't say where the images were captured. Running them takes the user's BIOS and the release's download, so they aren't this item's guardrail (Scope note).
-- **Deliberate divergences**: the `[default: …]` calls below. Each is named in its file's comments as v0.0.1's GPU names its own.
+- **Deliberate divergences**: the decisions of 2026-11-29 below. Each is named in its file's comments as v0.0.1's GPU names its own.
 
 **Decisions made** (dated):
 - 2026-11-22: the core hands the display area's raw 15- or 24-bit rows, and the conversion happens in Metal's shader (6b's, the default, confirmed by the user): VRAM stays 16-bit for 6b to cut rows from.
 - 2026-11-22: the GPU's document is written with `/istation-backlog-create-item` and takes its own v0.1.0 row ahead of 6b. Building the GPU is core work for a session that has read no GPL emulator's source (the default, confirmed by the user).
 - 2026-11-29: 6b splits into three documents: this one, 8b (VRAM recorded from SwanStation and compared) and 6b itself (the picture, the VRAM snapshot and the Metal presentation). The GPU stays one item, as the R3000A's port was. The items take track 8, in the build order 8a, 8b, 6b, 5g (the user's call).
-
-**Open calls:**
-- [default: one 16-bit VRAM] 1024 × 512 `UInt16`, which every command reads and writes, as psx-spx describes it. SwanStation's recorded state holds it the same way (8b's probe of 2026-11-29). ProjectPSX keeps two (`:21–22`):
+- 2026-11-29: one 16-bit VRAM: 1024 × 512 `UInt16`, which every command reads and writes, as psx-spx describes it. SwanStation's recorded state holds it the same way (8b's probe of 2026-11-29). ProjectPSX keeps two (`:21–22`):
   - a 32-bit copy everything draws into (`:435`, `:619`, `:732`, `:862`, `:894`);
   - a 16-bit copy that only uploads reach (`:330–331`), from which its 4- and 8-bit textures read their indices (`:962`, `:969`), so a texture page the GPU drew or filled reads stale.
-  With one VRAM the fill writes 15-bit colour, where ProjectPSX's copy keeps 8 bits a channel (`:425`). GPUREAD reads back exactly what was written.
-- [default: dithering from psx-spx] Its 4 × 4 table is applied where GP0(E1h)'s bit 9 asks: on shaded polygons and on blended textured ones. This is iStation's own code: ProjectPSX reads the bit (`:995`) and never applies it, and a dithered gradient can't match SwanStation's VRAM without it.
-- [default: GP0 decoded a word at a time] This is ProjectPSX's direct path (`:338–355`), because iStation's DMA hands words one at a time. Its span path for DMA (`:357–371`) isn't ported.
-- [default: everything else as ProjectPSX does it] This covers:
+  With one VRAM the fill writes 15-bit colour, where ProjectPSX's copy keeps 8 bits a channel (`:425`). GPUREAD reads back exactly what was written. (the default, confirmed by the user)
+- 2026-11-29: dithering from psx-spx: its 4 × 4 table is applied where GP0(E1h)'s bit 9 asks: on shaded polygons and on blended textured ones. This is iStation's own code: ProjectPSX reads the bit (`:995`) and never applies it, and a dithered gradient can't match SwanStation's VRAM without it. (the default, confirmed by the user)
+- 2026-11-29: GP0 decoded a word at a time: this is ProjectPSX's direct path (`:338–355`), because iStation's DMA hands words one at a time. Its span path for DMA (`:357–371`) isn't ported. (the default, confirmed by the user)
+- 2026-11-29: everything else as ProjectPSX does it: this covers:
   - the edge functions and the top-left rule (`:538–547`);
   - lines' colour stepped in floating point (`:718`, `:1223–1229`);
   - the rejection of a polygon wider than 1024 or taller than 512 (`:530`);
   - texel 0 transparent (`:593`, `:839`) and the texture's blend (`:600–607`, `:843–850`);
   - the drawing-busy bits always ready (`:109–111`).
-  Each changes only when 8b's comparison with SwanStation, or psx-spx, shows the hardware differs, and the change is named as a divergence.
+  Each changes only when 8b's comparison with SwanStation, or psx-spx, shows the hardware differs, and the change is named as a divergence. (the default, confirmed by the user)
+
+**Open calls:** none — all answered 2026-11-29.
 
 **Guardrail(s).**
 - **The tests above.** They are hermetic: GP0 words and programs built in code, VRAM read through `withVRAM`, never a BIOS or a game.

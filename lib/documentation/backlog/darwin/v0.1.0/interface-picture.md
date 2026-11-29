@@ -30,9 +30,9 @@
 - 2026-11-22: one picture per vertical blank, replaced in place, never queued; the session (5b) presents the latest (the default, confirmed by the user).
 - 2026-11-22: the split happens before anyone builds: the GPU's document is written with `/istation-backlog-create-item` and takes its own v0.1.0 row ahead of this one. Building the GPU is core work for a session that has read no GPL emulator's source (the default, confirmed by the user).
 - 2026-11-29: split into three documents: 8a (the GPU and its software rasterizer), 8b (VRAM recorded from SwanStation and compared) and this one, which keeps the picture member, the VRAM snapshot and the Metal presentation and is gated on 8a. The new items take track 8, in the build order 8a, 8b, 6b, 5g (the user's call).
+- 2026-11-29: the display area cut as psx-spx describes it: the area starts at GP1(05h)'s VRAM start and wraps at VRAM's edges. Its width is GP1(08h)'s horizontal resolution (256, 320, 368, 512 or 640). Its height is GP1(07h)'s vertical range in lines, doubled at 480 lines and capped at 240 or 480. ProjectPSX's host is handed the same values through `IHostWindow` and crops itself. (the default, confirmed by the user)
 
-**Open calls:**
-- [default: the display area cut as psx-spx describes it] The area starts at GP1(05h)'s VRAM start and wraps at VRAM's edges. Its width is GP1(08h)'s horizontal resolution (256, 320, 368, 512 or 640). Its height is GP1(07h)'s vertical range in lines, doubled at 480 lines and capped at 240 or 480. ProjectPSX's host is handed the same values through `IHostWindow` and crops itself.
+**Open calls:** none — all answered 2026-11-29.
 
 **Guardrail(s).** Hermetic tests over a program built in code that fills a known rectangle: the picture's size, mode and pixels match. VRAM compared with SwanStation's recorded VRAM is 8b's guardrail.
 

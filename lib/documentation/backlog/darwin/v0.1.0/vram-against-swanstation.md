@@ -42,12 +42,12 @@
 **Decisions made** (dated):
 - 2026-11-14: the boot's guest RAM matching SwanStation's frame by frame moved from v0.0.1's gate to v0.1.0 (the user's call). v0.1.0's gate also asks for VRAM matching SwanStation's frame by frame (ROADMAP v0.1.0).
 - 2026-11-29: placed in v0.1.0 as track 8's second item, after 8a and ahead of 6b, from 6b's split (the user's call).
+- 2026-11-29: the frame record's third field becomes VRAM's checksum: the format's version stays 1, since every writer wrote 0 there. The field is renamed `vramChecksum`. The displayed picture isn't checksummed: it is cut from VRAM (6b), and SwanStation's `retro_video_refresh` hands frames in a pixel format and crop of its own choosing. (the default, confirmed by the user)
+- 2026-11-29: SwanStation's VRAM read from its serialized state at a calibrated offset: `retro_serialize` runs after each frame, and only the 1 MB at the offset is read. This is the probe's finding: no memory id exposes VRAM, and LLDB on the process would need its addresses found the same way, at greater cost. (the default, confirmed by the user)
+- 2026-11-29: two GPU options answered so VRAM is the hardware's: `GPU_UseThread = false`, so VRAM is drawn on the emulation's thread and complete at each frame's end. `GPU_DisableInterlacing = false`, so an interlaced mode draws field by field as the hardware does. Every other option keeps the frontend's rule (Interpreter or Software, else the first value), and the README's options paragraph says so. (the default, confirmed by the user)
+- 2026-11-29: a difference found on the programs built in code is fixed or listed: where psx-spx agrees with SwanStation, the GPU (8a) is fixed in this item. Otherwise the difference is listed in MILESTONES with psx-spx's evidence, as v0.0.1's gate listed its known gaps. (the default, confirmed by the user)
 
-**Open calls:**
-- [default: the frame record's third field becomes VRAM's checksum] The format's version stays 1, since every writer wrote 0 there. The field is renamed `vramChecksum`. The displayed picture isn't checksummed: it is cut from VRAM (6b), and SwanStation's `retro_video_refresh` hands frames in a pixel format and crop of its own choosing.
-- [default: SwanStation's VRAM read from its serialized state at a calibrated offset] `retro_serialize` runs after each frame, and only the 1 MB at the offset is read. This is the probe's finding: no memory id exposes VRAM, and LLDB on the process would need its addresses found the same way, at greater cost.
-- [default: two GPU options answered so VRAM is the hardware's] `GPU_UseThread = false`, so VRAM is drawn on the emulation's thread and complete at each frame's end. `GPU_DisableInterlacing = false`, so an interlaced mode draws field by field as the hardware does. Every other option keeps the frontend's rule (Interpreter or Software, else the first value), and the README's options paragraph says so.
-- [default: a difference found on the programs built in code is fixed or listed] Where psx-spx agrees with SwanStation, the GPU (8a) is fixed in this item. Otherwise the difference is listed in MILESTONES with psx-spx's evidence, as v0.0.1's gate listed its known gaps.
+**Open calls:** none — all answered 2026-11-29.
 
 **Guardrail(s).**
 - **Hermetic**: the tests above, and the recorder's agreement with `istation-run`, which is now over VRAM too.

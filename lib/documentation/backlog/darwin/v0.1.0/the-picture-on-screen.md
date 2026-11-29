@@ -25,6 +25,7 @@
 - 2026-11-22: screenshots stay in the app's own Screenshots folder, in its container, with a toast and Show in Finder, as designed; no Pictures entitlement joins the App Store build (the user's call).
 - 2026-11-22: the Video defaults are scale "Fit the window", shape "TV shape (4:3)" and smoothing off (the default, confirmed by the user).
 - 2026-11-22: the renderer shows as text, "Software", until 6j gives a choice: the design leaves out what can't be chosen (the default, confirmed by the user).
+- 2026-11-29: the live check of a homebrew PS-EXE in the macOS player runs the personal build with one of the user's 512 KB PS1 BIOS images from their BIOS folder, passed by path and named only by its size and hash, under a throwaway home folder with a seeded library, every probe file cleaned up; the program is built in code (the user's call).
 
 **Open calls:** none — all answered 2026-11-22.
 
