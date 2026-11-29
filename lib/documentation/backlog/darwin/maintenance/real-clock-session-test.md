@@ -107,4 +107,5 @@ Neither `FramePace` nor the frame loop is at fault. The `ManualClock` tests prov
 
 **Scope note.**
 - **Maintenance**, release-agnostic, gated on nothing. It is worth taking before v0.1.0's pull request into `stable`, whose required check runs this test.
-- **Out of scope:** the personal build's frame rate. It is Debug at `-Onone`, and its console likely runs below 60 for a BIOS or game running from RAM. That needs its own look (`/istation-backlog-investigate-bug`), measured in the app rather than inferred from the package.
+- **Interplay with [M4](personal-build-frame-rate.md):** if M4 optimizes the cores in the debug configuration first, `shellBIOS()`'s frame drops to 6.3 ms in `swift test`'s build (measured 2026-11-29). The window then holds 59.7–60.0 frames a second paced, 158.5–160.6 unpaced (caught by the ceiling) and 38.9–45.7 beside 48 threads. The switch to `stuckBIOS()` and the instruction-count check become optional; dropping the floor and adding the loaded twin still stand. Re-measure before building.
+- **Out of scope:** the personal build's frame rate, which is M4's. It is Debug at `-Onone`, and its console likely runs below 60 for a BIOS or game running from RAM. It was measured in the app on 2026-11-29: 18 frames a second.
