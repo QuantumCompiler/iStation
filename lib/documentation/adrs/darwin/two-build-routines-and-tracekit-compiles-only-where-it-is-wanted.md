@@ -1,6 +1,6 @@
 # ADR 0026 — Every app has an App Store routine and a personal routine; tools are personal-only, and TraceKit compiles only where it is wanted
 
-**Status:** Accepted — a conservative ruling in the group run, 2026-11-28, for the user's veto; the alternative is accepting unreferenced TraceKit code in the App Store binary, or package traits · **Date:** 2026-11-28 · Supersedes [ADR 0016](two-build-routines-and-a-fresh-start.md)
+**Status:** Accepted — a conservative ruling in the group run, 2026-11-28, for the user's veto; the alternative is accepting unreferenced TraceKit code in the App Store binary, or package traits · **Date:** 2026-11-28 · Supersedes [ADR 0016](two-build-routines-and-a-fresh-start.md) · The personal routine's cores optimized: [ADR 0027](the-cores-are-optimized-in-every-build.md)
 
 ## Context
 

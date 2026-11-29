@@ -7,7 +7,8 @@ import Testing
 /// iStation's own laws: nothing in the package or the apps starts a process or loads code
 /// (ADR 0022); external code joins only after a licence review, and the repository carries no Sony
 /// files (ADR 0013); the package never reaches the real home folder (ADR 0025); release builds
-/// carry no tools and no debugging entitlements (ADR 0026).
+/// carry no tools and no debugging entitlements (ADR 0026); the cores are optimized in every build
+/// (ADR 0027).
 @Suite("Project rules") struct ProjectRulesTests {
     /// The Swift files the apps are built from: the package's sources and the app targets' own.
     static var shippedFiles: [SourceFile] {
@@ -511,6 +512,127 @@ import Testing
         #expect(Self.personalOnlyViolations(in: [SourceFile(path: importer, text: header + "#if PERSONAL_BUILD || TRACEKIT\nimport DataTracing\n#endif\n")]).lines == [
             "[tool in a release build] \(importer):5: imports DataTracing outside #if PERSONAL_BUILD",
         ])
+    }
+
+    /// The cores' optimization (ADR 0027, item M4), as Package.swift must write it: one setting, `-O` in
+    /// the debug configuration, which a module's settings add when the map marks it `derivedFrom:` a
+    /// reference — a core — and no other's. Read with spaces squeezed, so only its words are pinned.
+    static let coreOptimizationLine = #"let coreOptimization: [SwiftSetting] = [.unsafeFlags(["-O"], .when(configuration: .debug))]"#
+    static let coreSettingsLine = "var swiftSettings: [SwiftSetting] { derivedFrom == .none ? settings : settings + coreOptimization }"
+    static let moduleTargetStart = ".target(name: module.target,"
+
+    /// What keeps a core from being optimized in the debug configuration, or optimizes something else, in
+    /// `manifest`: the setting or the settings that add it missing or changed, a module target that
+    /// doesn't take its module's settings, a test or support target that does, `coreOptimization` or an
+    /// unsafe flag anywhere else, a compiler directive (which could leave the lines read here out of the
+    /// build), and a map with no core in it. Comments, `//` and `/* … */`, are no code (`code(of:)`).
+    static func coreOptimizationViolations(in manifest: String) -> Violations {
+        var violations = Violations()
+        let rule = "a core unoptimized in a personal build"
+        func squeezed(_ line: String) -> String {
+            line.split(separator: " ", omittingEmptySubsequences: true).joined(separator: " ")
+        }
+        let lines = Self.code(of: manifest.components(separatedBy: .newlines)).map { squeezed($0.code) }
+        var declaresSetting = false, addsItToCores = false, hasModuleTarget = false
+        for (number, line) in lines.enumerated() where !line.isEmpty {
+            let place = "Package.swift:\(number + 1)"
+            if line == Self.coreOptimizationLine {
+                declaresSetting = true
+            } else if line == Self.coreSettingsLine {
+                addsItToCores = true
+            } else if line.hasPrefix("let coreOptimization") || line.hasPrefix("var swiftSettings") {
+                violations.add(rule, place, "the cores' setting changed: \(line)")
+            } else if line.hasPrefix("#") {
+                violations.add(rule, place, "a compiler directive in the manifest: \(line)")
+            } else if line.contains("unsafeFlags") {
+                violations.add(rule, place, "an unsafe flag outside `coreOptimization`: \(line)")
+            } else if line.contains("coreOptimization") {
+                violations.add(rule, place, "`coreOptimization` used outside a module's settings: \(line)")
+            }
+            if line.hasPrefix(Self.moduleTargetStart) {
+                hasModuleTarget = true
+                if !line.contains("swiftSettings: module.swiftSettings") {
+                    violations.add(rule, place, "a module's target that doesn't take its module's settings: \(line)")
+                }
+            } else if line.contains("module.swiftSettings") {
+                violations.add(rule, place, "a module's settings given to a test or support target: \(line)")
+            }
+        }
+        if !declaresSetting { violations.add(rule, "Package.swift", "no `\(Self.coreOptimizationLine)`") }
+        if !addsItToCores { violations.add(rule, "Package.swift", "no `\(Self.coreSettingsLine)` in `Module`") }
+        if !hasModuleTarget { violations.add(rule, "Package.swift", "no module target, `\(Self.moduleTargetStart) …`") }
+        if !lines.contains(where: { $0.hasPrefix("Module(") && $0.contains("derivedFrom: .") && !$0.contains("derivedFrom: .none") }) {
+            violations.add(rule, "Package.swift", "no module marked `derivedFrom:` a reference: no core to optimize")
+        }
+        return violations
+    }
+
+    @Test("The cores compile at -O in every build, the debug configuration too, and nothing else is optimized there (ADR 0027)")
+    func theCoresAreOptimizedInEveryBuild() throws {
+        let manifest = try #require(Repository.text(Repository.manifest), "Package.swift is unreadable")
+        let violations = Self.coreOptimizationViolations(in: manifest)
+        #expect(violations.isEmpty, "\(violations.report)")
+        // The map's cores, as ModuleMap reads them, are the PS1's two at least.
+        let cores = Set(try ModuleMap.load().modules.filter { $0.derivedFrom != "none" }.map(\.target))
+        #expect(cores.isSuperset(of: ["BusinessR3000A", "BusinessPS1"]), "\(cores.sorted())")
+    }
+
+    @Test("The core-optimization check fails on each way Package.swift could leave a core unoptimized, or optimize something else")
+    func theCoreOptimizationCheckCatchesItsViolations() throws {
+        let manifest = try #require(Repository.text(Repository.manifest), "Package.swift is unreadable")
+        func found(_ text: String) -> [String] { Self.coreOptimizationViolations(in: text).lines }
+        func planted(_ old: String, _ new: String) throws -> String {
+            try #require(manifest.contains(old), "the real Package.swift no longer holds `\(old)`")
+            return manifest.replacingOccurrences(of: old, with: new)
+        }
+        #expect(found(manifest).isEmpty, "\(found(manifest))")
+        let rule = "[a core unoptimized in a personal build] Package.swift"
+        // The setting emptied, its flag or its condition changed: no core is optimized in the debug configuration.
+        for broken in [
+            #"let coreOptimization: [SwiftSetting] = []"#,
+            #"let coreOptimization: [SwiftSetting] = [.unsafeFlags(["-Onone"], .when(configuration: .debug))]"#,
+            #"let coreOptimization: [SwiftSetting] = [.unsafeFlags(["-O"], .when(configuration: .release))]"#,
+            #"let coreOptimization: [SwiftSetting] = [.unsafeFlags(["-O"])]"#,
+        ] {
+            let text = try planted(Self.coreOptimizationLine, broken)
+            #expect(found(text).contains("\(rule): no `\(Self.coreOptimizationLine)`"), "\(broken): \(found(text))")
+        }
+        // Every module optimized, or none: the settings no longer follow `derivedFrom:`.
+        for broken in [
+            "var swiftSettings: [SwiftSetting] { settings + coreOptimization }",
+            "var swiftSettings: [SwiftSetting] { settings }",
+        ] {
+            let text = try planted(Self.coreSettingsLine, broken)
+            #expect(found(text).contains("\(rule): no `\(Self.coreSettingsLine)` in `Module`"), "\(broken): \(found(text))")
+        }
+        // A module's target given the shared settings, or a test target given a module's.
+        let shared = try planted("path: module.path, swiftSettings: module.swiftSettings),", "path: module.path, swiftSettings: settings),")
+        #expect(found(shared).contains { $0.hasPrefix("\(rule):") && $0.contains("a module's target that doesn't take its module's settings") }, "\(found(shared))")
+        let tests = try planted("exclude: testFixtures[module.target + \"Tests\"] ?? [],\n                swiftSettings: settings",
+                                "exclude: testFixtures[module.target + \"Tests\"] ?? [],\n                swiftSettings: module.swiftSettings")
+        #expect(found(tests).contains { $0.contains("a module's settings given to a test or support target") }, "\(found(tests))")
+        let support = try planted("path: support.path, swiftSettings: settings)", "path: support.path, swiftSettings: module.swiftSettings)")
+        #expect(found(support).contains { $0.contains("a module's settings given to a test or support target") }, "\(found(support))")
+        // No module target the check can read.
+        let renamed = try planted(Self.moduleTargetStart, ".target(name: module.name,")
+        #expect(found(renamed).contains("\(rule): no module target, `\(Self.moduleTargetStart) …`"), "\(found(renamed))")
+        // The real settings line out of the build — in a block comment, or under an #if — and another in its place.
+        let indented = "    " + Self.coreSettingsLine
+        let blockComment = try planted(indented, "    /* \(Self.coreSettingsLine) */\n    var swiftSettings: [SwiftSetting] { settings }")
+        #expect(found(blockComment).contains("\(rule): no `\(Self.coreSettingsLine)` in `Module`"), "\(found(blockComment))")
+        #expect(found(blockComment).contains { $0.contains("the cores' setting changed: var swiftSettings: [SwiftSetting] { settings }") }, "\(found(blockComment))")
+        let ifFalse = try planted(indented, "    #if false\n\(indented)\n    #else\n    var swiftSettings: [SwiftSetting] { settings }\n    #endif")
+        #expect(found(ifFalse).contains { $0.contains("a compiler directive in the manifest: #if false") }, "\(found(ifFalse))")
+        // An unsafe flag, or the cores' setting, anywhere else.
+        let elsewhere = try planted("let testFixtures:", "let other: [SwiftSetting] = [.unsafeFlags([\"-Ounchecked\"])]\nlet more = coreOptimization\nlet testFixtures:")
+        #expect(found(elsewhere).contains { $0.contains("an unsafe flag outside `coreOptimization`") }, "\(found(elsewhere))")
+        #expect(found(elsewhere).contains { $0.contains("`coreOptimization` used outside a module's settings") }, "\(found(elsewhere))")
+        // No core in the map.
+        let noCore = manifest.replacingOccurrences(of: ", derivedFrom: .projectPSX", with: "")
+        #expect(found(noCore).contains("\(rule): no module marked `derivedFrom:` a reference: no core to optimize"), "\(found(noCore))")
+        // Comments say what they like.
+        let commented = try planted("let testFixtures:", "// let x: [SwiftSetting] = [.unsafeFlags([\"-O\"])] uses coreOptimization\nlet testFixtures:")
+        #expect(found(commented).isEmpty, "\(found(commented))")
     }
 
     @Test("Tools, debug views and the core's personal-only symbols compile only into personal builds")

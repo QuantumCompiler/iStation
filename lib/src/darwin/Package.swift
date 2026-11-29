@@ -9,6 +9,8 @@ import PackageDescription
 // tests/<layer>/<name in lowercase>/ that may also use the shared fixtures listed in `testSupport:`.
 // `derivedFrom:` names the permissive reference a module is ported from (ADRs 0013, 0014): every file in
 // it then carries that reference's notice and a provenance line; omitted, the module is iStation's own.
+// A module with `derivedFrom:` is a core, and compiles at `-O` in the debug configuration too
+// (`coreOptimization`, ADR 0027).
 //
 // ArchitectureTests (tests/architecture/) parses these rows: keep each row on one line, in this form.
 // A new module is a new row here, its two directories, its name on its layer's CLAUDE.md card and a
@@ -70,6 +72,15 @@ let products: [Product] = [
 /// TraceKit's files also compile under `TRACEKIT`, which only a tool's or a test run's `-Xswiftc -DTRACEKIT` defines.
 let settings: [SwiftSetting] = [.define("PERSONAL_BUILD", .when(configuration: .debug))]
 
+/// The cores — every module the map marks `derivedFrom:` a reference — compile at `-O` in the debug
+/// configuration too, so the personal build runs a console at full speed (ADR 0027, item M4): at `-Onone`
+/// a frame looping in RAM took 41.5 ms of the 16.7 it is given, and the personal app ran 18 frames a
+/// second; with the cores optimized, 6.3 ms and 60. Everything else stays at `-Onone`, fully debuggable;
+/// in LLDB a core's breakpoints still stop, but its locals read "optimized out". To step through a core
+/// with every local, empty this list for that session and never commit it (DEVELOPER.md → The two
+/// routines). Release builds are optimized whatever it says.
+let coreOptimization: [SwiftSetting] = [.unsafeFlags(["-O"], .when(configuration: .debug))]
+
 /// The fixtures in a module's test directory, by test target: a persisted format's recorded shapes —
 /// each released one, never edited (ADR 0026 §5) — and the made-up records its defaults are tested
 /// with. Its tests read them from the repository by `#filePath`, so SwiftPM leaves them out of the
@@ -96,6 +107,8 @@ struct Module {
     var target: String { layer.rawValue.prefix(1).uppercased() + layer.rawValue.dropFirst() + name }
     var path: String { "source/\(layer.rawValue)/\(name.lowercased())" }
     var testPath: String { "tests/\(layer.rawValue)/\(name.lowercased())" }
+    /// The module's Swift settings: `settings`, and for a core `coreOptimization` too (ADR 0027).
+    var swiftSettings: [SwiftSetting] { derivedFrom == .none ? settings : settings + coreOptimization }
 }
 
 struct Support {
@@ -123,7 +136,7 @@ let package = Package(
     products: products,
     targets: modules.flatMap { module -> [Target] in
         [
-            .target(name: module.target, dependencies: dependencies(module.uses), path: module.path, swiftSettings: settings),
+            .target(name: module.target, dependencies: dependencies(module.uses), path: module.path, swiftSettings: module.swiftSettings),
             .testTarget(
                 name: module.target + "Tests",
                 dependencies: dependencies([module.target] + module.testSupport),
@@ -135,7 +148,7 @@ let package = Package(
     } + testSupport.map { support in
         .target(name: support.target, dependencies: dependencies(support.uses), path: support.path, swiftSettings: settings)
     } + [
-        // The layering, layer-context and project-rule checks (ADRs 0002, 0013, 0014, 0017, 0021–0026). Reads files only.
+        // The layering, layer-context and project-rule checks (ADRs 0002, 0013, 0014, 0017, 0021–0027). Reads files only.
         .testTarget(name: "ArchitectureTests", path: "tests/architecture"),
     ]
 )

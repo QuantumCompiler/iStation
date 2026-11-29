@@ -1501,3 +1501,69 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
   - **The checks.** TraceKit's guard is checked for exactly `PERSONAL_BUILD || TRACEKIT`, its modules read from the product; tests that record traces take the same guard; `istation-run`'s target defines `PERSONAL_BUILD` in debug. The app's Tools state is `personalTools`, listed with the trace folder's names; the member scan also matches `case tools` declared outside its guard. `noRealHome` bans `standardizingPath` outright, since one line can't tell whether its path starts with "~". The cancellation hooks are internal parameters, not public API.
   - **Values in a cell.** Every value follows the same rule, hex included: name, figure and unit each on one line, never broken; the value goes under its name when it doesn't fit beside it; only then may it shrink, to 0.85 at most (a named constant, not a token, since the design draws no such fallback). At the window's minimum width and Extra large, the Console pane cuts the unit to "instruction…"; the drawer never does.
   - **The design.** The Today board's first command reads `swift build -c release -Xswiftc -DTRACEKIT`. The Settings row puts the path above Show in Finder and Choose…, so it wraps rather than being cut.
+
+## Milestone Z — The personal build's speed and the real-clock test
+
+**Goal.** Two Maintenance items from one investigation of 5b's flaky real-clock test (2026-11-29).
+- **M4:** the macOS personal build, the channel every live pass runs, ran a console looping in RAM at 18 frames a second, because every package module compiled at `-Onone`. The cores now compile at `-O` in every build.
+- **M3:** 5b's real-clock test measured the debug build's interpreter instead of the pace.
+
+**Built** (M4, 2026-11-29):
+- **`lib/src/darwin/Package.swift`:**
+  - `coreOptimization`, `.unsafeFlags(["-O"], .when(configuration: .debug))`, is added by `Module.swiftSettings` to every module the map marks `derivedFrom:`: today `BusinessR3000A` and `BusinessPS1`.
+  - Their test targets, the support targets, `session`, the Data and Presentation layers and the apps stay at `-Onone`, and the release configuration is unchanged.
+- **`ArchitectureTests`:** `theCoresAreOptimizedInEveryBuild` reads the manifest. `theCoreOptimizationCheckCatchesItsViolations` plants each way it could go wrong in the real manifest's text:
+  - the setting emptied, or `-Onone`, a release condition or no condition in its place;
+  - every module optimized, or none;
+  - a module's target given the shared settings, or a test target given a module's;
+  - an unsafe flag, or the setting, used elsewhere;
+  - a support target given a module's settings, or no module target it can read;
+  - the real settings line hidden in a block comment, or under `#if false`, with another in its place;
+  - a map with no core.
+
+  It reads the manifest through the suite's lexer, so a comment counts for nothing, and it refuses any compiler directive there. A comment saying the same passes.
+- **[ADR 0027](../../adrs/darwin/the-cores-are-optimized-in-every-build.md):** the cores are optimized in every build. [ADR 0026](../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md)'s Status line points at it.
+- **Docs:**
+  - CLAUDE.md: Stack & environment, and a sub-rule under "Release builds carry no tools";
+  - DEVELOPER.md: the routines table's optimization row, how to step through a core unoptimized, and the architecture tests' row;
+  - the Business layer card;
+  - `apps/Config/Personal.xcconfig`'s comment.
+
+**Trade-offs.**
+- **In LLDB a core's locals read "optimized out"**, and stepping through a core may jump. Breakpoints still stop and stored properties read. The way back is one local edit, emptying `coreOptimization`, which the architecture check fails until it is undone.
+- **`unsafeFlags` bars the package from being a remote dependency.** It is a dependency only of its own Xcode project and, by path, of `istation-run`, and both accept it.
+- **The check pins Package.swift's written form**, so a refactor of how the manifest writes its settings updates the check with it.
+- **Not measured:** the iOS personal build's rate.
+
+**Verified** (M4, 2026-11-29, an M3 Max):
+- **Before, in the app.**
+  - **The run:** the personal app (`scripts/build.sh personal macOS --unsigned`) was launched against a sandbox home folder. Its `library.json`, seeded in the scratchpad, kept a code-built BIOS that reaches its shell in its first frame, then loops at 0x80030000 in RAM (524,288 bytes, SHA-256 `16eb695ef0b40983…`).
+  - **The rate:** Run the BIOS held 18 frames a second at frames 87, 178 and 273, with the debug drawer open or closed. The drawer read 10–11 M instructions a second.
+  - **Per frame:** the session's console spent 41.5 ms of CPU, `PS1Console` 26.1 ms, and the release build 2.2 ms.
+- **After, in the app:** the same run held 60 frames a second (frames 134 and 279) at 34 M instructions a second. Xcode's log of the personal build shows `-Onone -O` for `BusinessR3000A` and `BusinessPS1`, and `-Onone` for `BusinessSession`, `DataLibrary`, `PresentationPlayer` and the app.
+- **LLDB:**
+  - **On the personal app:** a breakpoint on `R3000A.step()` stopped on the session's cooperative thread. The core's frames were marked `[opt]`, with `ConsoleSession.runFrame(run=1, now=…)` unoptimized beneath them, its arguments readable.
+  - **On a scratch executable built with the same flags:** the core's local `fetchCycles` read "optimized out", where unoptimized it read 1.
+- **Release unchanged:** `swift build -c release` compiles `BusinessPS1` and `BusinessSession` alike at `-O`, with no debug-only flag.
+- **`istation-run`** built in release with `-Xswiftc -DTRACEKIT`, and in debug.
+- **The full run:** `lib/scripts/cicd.sh --app darwin --test`, CI's darwin job, passed. That is the strict build, then 830 tests in 18 runs, up from 828 by the two new checks (`ArchitectureTests` 47). Both apps' personal routine built with the flag too, macOS and the iOS Simulator.
+- **Hermeticity:** the live runs wrote only window and panel state to the `local.istation.macos.personal` defaults domain, which didn't exist before. It was removed afterwards.
+- **A mutation:** emptying `coreOptimization` in the real manifest failed both checks (3 issues), then was restored.
+- **Review.** An independent review found nothing Critical or Important, and seven Minor findings, now closed:
+  - The check could pass with the real settings line hidden in a block comment or under `#if`. It now reads through the lexer and refuses directives, both planted.
+  - Two cases the ADR called planted weren't. They are now.
+  - At `-O` a core's asserts no longer fire. ADR 0027 and DEVELOPER.md now say so.
+  - The manifest's header, the suite's comment and the ⚠ rule's enforcement line didn't name the rule. They now do.
+  - DEVELOPER.md named only one of the two checks that fail while `coreOptimization` is emptied. It now names both.
+  - The personal build's flags and `istation-run` hadn't been re-checked on the final manifest. They had been, as above.
+
+**Decisions consumed** (M4):
+- 2026-11-29: the personal build optimizes the cores (the user's call).
+- 2026-11-29: the cores are every module marked `derivedFrom:`, and not `session` (the default, taken).
+- 2026-11-29: the rule is a new ADR, 0027, enforced by `ProjectRulesTests` (the default, taken).
+- 2026-11-29: the way back is DEVELOPER.md's one line, with no environment variable, since Xcode evaluates the manifest without a shell's environment (the default, taken).
+- 2026-11-29: no timing test, since CPU time a frame moves with the host and its load (the default, taken).
+- 2026-11-29: the investigation's findings, measured:
+  - every package module compiled at `-Onone`;
+  - the instruction counter added 56% there, and nothing optimized;
+  - dropping the counter alone would reach at most 39 frames a second.

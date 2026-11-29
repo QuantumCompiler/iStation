@@ -68,12 +68,11 @@ The structural reshaping queue, claimable by name at any time. A1 (licence tags 
 
 ### Maintenance
 
-The release-agnostic upkeep queue — bugs, polish, performance, developer ergonomics — claimable by name at any time. M1 (an unreadable library file) and M2 (the emulator chooser's start folder) belonged to the library app and were cancelled with it, 2026-11-07. M3 comes from 5b's real-clock session test, which failed on loaded machines during v0.1.0's group run. Investigated 2026-11-29: in the debug build `swift test` runs, a frame of its BIOS costs 2.5 times its sixtieth, so the test measured the interpreter, not the pace. M4 comes from the same investigation: the macOS personal build, every module at `-Onone`, runs a console looping in RAM at 18 frames a second, and optimizing only the cores gives it 60.
+The release-agnostic upkeep queue — bugs, polish, performance, developer ergonomics — claimable by name at any time. M1 (an unreadable library file) and M2 (the emulator chooser's start folder) belonged to the library app and were cancelled with it, 2026-11-07. M3 comes from 5b's real-clock session test, which failed on loaded machines during v0.1.0's group run. Investigated 2026-11-29: in the debug build `swift test` runs, a frame of its BIOS costs 2.5 times its sixtieth, so the test measured the interpreter, not the pace. M4 came from the same investigation: the macOS personal build, with every module at `-Onone`, ran a console looping in RAM at 18 frames a second. It shipped the same day, 2026-11-29: the cores now compile at `-O` in every build, and the personal app runs that console at 60 ([Milestone Z](../../assistant/darwin/MILESTONES.md#milestone-z--the-personal-builds-speed-and-the-real-clock-test)).
 
 | # | Item | Version | File | Status |
 |---|---|---|---|---|
 | M3 | **The real-clock session test** — measures the debug interpreter, not the pace: a BIOS idling in ROM, a ceiling with teeth, no floor | maint. | [real-clock-session-test.md](maintenance/real-clock-session-test.md) | 🟢 |
-| M4 | **The personal build's frame rate** — every module at `-Onone`, so its console runs at 18 frames a second: the cores optimized in the debug configuration | maint. | [personal-build-frame-rate.md](maintenance/personal-build-frame-rate.md) | 🟢 |
 
 ### v0.1.0
 
