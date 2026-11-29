@@ -12,7 +12,7 @@ How we work: features are discussed in chat, written up here (and in [SPEC.md](S
 
 ### v0.1.0 — The first picture
 
-- [ ] The GPU and its software rasterizer, ported from ProjectPSX ([8a](../../backlog/darwin/v0.1.0/the-gpu-and-its-rasterizer.md), from [6b](../../backlog/darwin/v0.1.0/interface-picture.md)'s split)
+- [x] The GPU and its software rasterizer, ported from ProjectPSX (8a, from 6b's split: [Milestone AA](MILESTONES.md#milestone-aa--the-gpu-and-its-software-rasterizer))
 - [ ] DMA and timers in full
 - [ ] The narrow core interface ([ADR 0015](../../adrs/darwin/a-core-is-a-cpu-module-and-a-console-module.md) §5) and EmuKit's Metal presentation of frames: booting a PS-EXE, the BIOS's shell and personal-build debug values (6a, shipped: [Milestone T](MILESTONES.md#milestone-t--the-narrow-interface-boot-the-shell-and-debug-values)), the picture and VRAM ([6b](../../backlog/darwin/v0.1.0/interface-picture.md))
 - [ ] Per-frame VRAM recorded from SwanStation and compared ([8b](../../backlog/darwin/v0.1.0/vram-against-swanstation.md), from [6b](../../backlog/darwin/v0.1.0/interface-picture.md)'s split)

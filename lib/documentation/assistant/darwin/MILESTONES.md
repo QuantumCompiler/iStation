@@ -1613,3 +1613,100 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
   - the loaded twin in every `swift test`, at three threads per processor;
   - at most 30,000 instructions a frame, in personal builds;
   - no release-configuration test run added to `cicd.sh`.
+
+## Milestone AA — The GPU and its software rasterizer
+
+**Goal.** ROADMAP v0.1.0's first line, item 8a from 6b's split (2026-11-29): the PS1 GPU, ported from ProjectPSX, so that a frame's VRAM holds what the guest drew. Until 8a the console's GPU kept timing only: GP0 words were dropped and GPUREAD read 0.
+
+**Built** (8a, 2026-11-29), in `lib/src/darwin/source/business/ps1/`, every file naming ProjectPSX's `Devices/GPU/GPU.cs` (or `VRAM.cs`) at `f4dc13aea42d` and keeping its notice:
+- **`VRAM.swift`**: one VRAM of 1024 × 512 halfwords, allocated once with the GPU. Every access wraps at its edges, and `GPU.withVRAM(_:)` hands it out between frames, as `PS1Bus.withRAM(_:)` hands out RAM.
+- **`GPUCommands.swift`**: GP0's fixed buffer and ProjectPSX's size table, decoded a word at a time, as DMA hands words over. It covers:
+  - every opcode's dispatch;
+  - the fill, at 15 bits;
+  - VRAM-to-VRAM copies;
+  - uploads, and downloads through GPUREAD with GPUSTAT's bit 27;
+  - the settings E1h–E6h, which also give GPUSTAT's bits 0–12;
+  - GP0(1Fh).
+- **`GPURasterizer.swift`**:
+  - flat, shaded and textured polygons, quads as two triangles;
+  - rectangles of each size, with E1h's flips;
+  - lines and polylines;
+  - 4-, 8- and 15-bit texels through their CLUTs, and the texture window;
+  - the four semi-transparency modes, and the mask bit checked and set;
+  - the drawing area and offset;
+  - psx-spx's 4 × 4 dither, iStation's own code.
+  ProjectPSX computes colours at 8 bits a channel; here they are computed the same way, then written at 15 bits, and texels are expanded as its colour table expands them.
+- **`GPU.swift`**:
+  - GP1's remaining commands: 01h, 05h, 09h, and 10h's answers into GPUREAD;
+  - GPUREAD itself;
+  - the display's state for 6b, public and read-only: `displayStartX`, `displayStartY`, `horizontalResolution`, `verticalResolution` (480 only with interlace), `is24Bit`, `displayDisabled`, `displayY1` and `displayY2`.
+- **Tests**, in `tests/business/ps1/`, every expected pixel worked out from psx-spx's rules and the top-left rule, never copied from the code's output:
+  - `GPUCommandTests` (25): the commands and transfers;
+  - `GPURasterizerTests` (26): the rasterizer;
+  - `GPUProgramTests`: a MIPS program, built in code and run as a PS-EXE, that sends a fill and an upload by DMA in block mode, then a linked list of a shaded triangle, a modulated textured rectangle and a semi-transparent quad. All of VRAM is compared with a model built from psx-spx's rules.
+- **`tools/istation-run`**: `gpu-bench-image <out>` (`GPUBench.swift`, iStation's own) writes a 512 KB image built in code. It draws a screen of textured, Gouraud-shaded, dithered quads (16 tiles of 80 × 60), then waits for the vertical blank, every frame. README and DEVELOPER.md describe it.
+- **Docs**: the Codebase Map's `ps1` row, CLAUDE.md's overview, the Business card, DEVELOPER.md (the `ps1` entry, the tests' row, the tools' tree, the bench's command), and 6b's document, which now names the members it cuts the picture from.
+
+**Trade-offs.**
+- **ProjectPSX's VRAM can't be compared pixel for pixel.** It keeps two copies: a 32-bit one it draws into and a 16-bit one only uploads reach, from which its 4- and 8-bit textures read. It never dithers. The oracle check is 8b's, against SwanStation.
+- **Unverified until 8b compares VRAM**:
+  - dithering after the blend, iStation's reading where psx-spx gives no order;
+  - lines' colour stepped in single-precision floats as ProjectPSX's .NET code steps it;
+  - the 1024-wide polygon limit, which is ProjectPSX's (psx-spx gives 1023).
+- **Kept as ProjectPSX has it**, named in the code as known divergences:
+  - GP0(1Fh) sets only GPUSTAT's bit 24 and raises no IRQ1;
+  - the drawing-busy bits always read ready;
+  - nothing times a command.
+- **ps1-tests' GPU tests** (18 under `gpu/`, 12 with a `vram.png`) weren't run: that takes the user's BIOS, the release's download and a PNG reader in the tools.
+- **The spec named one test file, and there are three**, one per concern.
+
+**Verified** (8a, 2026-11-29, an M3 Max):
+- **The full run**: `lib/scripts/cicd.sh --test` passed on the squashed change in the main checkout: the strict build, then every `swift test` run: 884 tests in 18 runs, up from 832 by the GPU's 52 (`ArchitectureTests` 47).
+- **The frame rate**: 600 frames of the bench in `istation-run`'s release build (`-Xswiftc -DTRACEKIT`) took 0.679 s emulating: 884 frames a second, against 60. Five runs took 0.669–0.702 s. The same console idling from ROM takes 0.121 s, so drawing a screen of quads costs about 0.93 ms a frame. VRAM read back by DMA showed all 76,800 screen pixels drawn, and the 1,280 tiles' top-row pixels matched values worked out from psx-spx's rules.
+- **The CPU unchanged**:
+  - `istation-run` built from before 8a (`24ee28e`) and after gave identical traces, cycles included: the CPU-check image, 56,646 records, and the GPU bench over 10 frames, 273,262 records.
+  - `tools/istation-run/cpu-check.sh` against ProjectPSX's traced build agreed to ProjectPSX's end, all 37,666 records of its frame: 18,833 instructions, each with its full state, as before 8a.
+- **Mutations**:
+  - ProjectPSX's size for 63h put back in the table failed `everyDrawCommandConsumesItsWords`.
+  - The top-left rule and the line clip broken failed three rasterizer tests.
+  - A quad's fourth vertex given the third's colour and texcoord failed only the two quad tests.
+  - The DMA program's blend mode set to 0 failed on exactly the quad's 160 pixels.
+- **Review.** An independent review found nothing Critical, and every ruling sound. Three findings were Important:
+  - The public 480-line bit ignored interlace. It is now `verticalResolution`, and the raw bit is internal.
+  - Quads had no pixel test. Shaded and textured quads (38h, 2Ch, 3Ch) now do.
+  - The frame rate and the CPU check weren't yet evidenced. They are above.
+  Its Minor findings are closed too: comments no longer credit psx-spx with iStation's readings (the dither order, GP1(01h) ending an upload, separate transfer positions), the 19-bit GP1(10h) answers and the unraised IRQ1 are named, the raw resolution bits and the horizontal range are internal, a test shows a textured polygon keeps E1h's flips, and the bench's comment is right.
+
+**Rulings** (8a, 2026-11-29, the implementers', for veto):
+- **Command lengths**:
+  - Rectangle opcodes 63h, 69h, 6Bh, 71h, 73h and 79h take psx-spx's lengths, not ProjectPSX's 1 word.
+  - A polyline streams past ProjectPSX's 16 words to its terminator. The terminator is looked for in a vertex's first word, from the third vertex on.
+- **Settings and transfers**:
+  - A textured polygon's page sets E1h's bits 0–8 and 11 and keeps 9, 10, 12 and 13 (psx-spx); ProjectPSX clears them.
+  - GP1(05h) keeps every bit (psx-spx); ProjectPSX drops bit 0 of each.
+  - GP1(10h) answers at psx-spx's widths, except 19 bits for the drawing area, whose Y E3h and E4h keep at 9 bits.
+  - A download of an odd number of halfwords ends; ProjectPSX's never does.
+  - Uploads and downloads keep their own positions, and GPUREAD reads VRAM only during a download.
+  - GP1(01h) ends an upload or a polyline, not a download; GP1(00h) ends a download, so GPUSTAT reads 0x14802000.
+- **Dithering**:
+  - It comes after the blend.
+  - Raw-textured polygons never dither.
+  - Lines dither and rectangles never do (psx-spx).
+- **Lines and pixels**:
+  - An untextured pixel's bit 15 is 0 or E6h's bit; ProjectPSX's flat polygon writes its command byte there.
+  - Lines check the mask and clip at the drawing area's right and bottom edges, as psx-spx has it; ProjectPSX's do neither.
+  - A line whose ends meet draws one pixel in its first colour (psx-spx), where ProjectPSX divides 0 by 0.
+- **Texels**:
+  - Texel and CLUT reads wrap at VRAM's edges.
+  - E1h's rectangle flips are applied; ProjectPSX stores them unread.
+  - Texture depth 3 reads as 15-bit.
+- **Tests and the bench**:
+  - `GPUCommandTests` uses `@testable import`, to check internals.
+  - The DMA program's data travels in its PS-EXE.
+  - The bench draws from ROM through GP0's port, dithered, and reads the screen back by DMA every 64th frame.
+
+**Decisions consumed** (8a):
+- 2026-11-22: the core hands raw 15- or 24-bit rows, converted in Metal's shader, so VRAM stays 16-bit (6b's, the default, confirmed by the user).
+- 2026-11-22: the GPU's document takes its own row ahead of 6b, as core work for a session that has read no GPL emulator's source (the default, confirmed by the user).
+- 2026-11-29: 6b's split into 8a, 8b and 6b, the GPU one item, track 8 (the user's call).
+- 2026-11-29: one 16-bit VRAM; dithering from psx-spx; GP0 decoded a word at a time; everything else as ProjectPSX does it (the defaults, confirmed by the user).

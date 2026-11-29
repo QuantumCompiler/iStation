@@ -96,13 +96,12 @@ Four interface items were written **split first** (6b here, split on 2026-11-29;
 - **8b** records each frame's VRAM from SwanStation, ProjectPSX and the Swift console, and compares them.
 - **6b** keeps the picture member, the VRAM snapshot and the Metal `FrameView`, now gated on 8a.
 
-A probe that day ran the pinned SwanStation core, unmodified, on images built in code. Its core exposes no VRAM by memory id. Its libretro save state (11,534,336 bytes) holds VRAM uncompressed, as 1024 × 512 halfwords at a fixed offset, which a code-built program's known pixels located; 8b records it from there. DMA and timers in full, and the boot's RAM against SwanStation's, join track 8 when they are written.
+A probe that day ran the pinned SwanStation core, unmodified, on images built in code. Its core exposes no VRAM by memory id. Its libretro save state (11,534,336 bytes) holds VRAM uncompressed, as 1024 × 512 halfwords at a fixed offset, which a code-built program's known pixels located; 8b records it from there. DMA and timers in full, and the boot's RAM against SwanStation's, join track 8 when they are written. 8a shipped the same day: the GPU's VRAM, GP0's commands and transfers and its software rasterizer, ported from ProjectPSX, drawing about 880 frames a second of textured, shaded quads in `istation-run`'s release build ([Milestone AA](../../assistant/darwin/MILESTONES.md#milestone-aa--the-gpu-and-its-software-rasterizer)), which opened 8b and 6b.
 
 | # | Item | Version | File | Status |
 |---|---|---|---|---|
-| 8a | **The GPU and its software rasterizer** — ported from ProjectPSX: VRAM, GP0's commands, transfers and drawing, GP1's remaining commands | v0.1.0 | [the-gpu-and-its-rasterizer.md](v0.1.0/the-gpu-and-its-rasterizer.md) | 🟢 |
-| 8b | **VRAM recorded from SwanStation and compared** — each frame's VRAM checksum from all three sources, a VRAM diff, and the gate's report | v0.1.0 | [vram-against-swanstation.md](v0.1.0/vram-against-swanstation.md) | 🔒 8a |
-| 6b | **The narrow interface: the picture and VRAM** — gap G1: `PS1Console.picture`, the personal-build VRAM snapshot and the Metal `FrameView` | v0.1.0 | [interface-picture.md](v0.1.0/interface-picture.md) | 🔒 8a |
+| 8b | **VRAM recorded from SwanStation and compared** — each frame's VRAM checksum from all three sources, a VRAM diff, and the gate's report | v0.1.0 | [vram-against-swanstation.md](v0.1.0/vram-against-swanstation.md) | 🟢 |
+| 6b | **The narrow interface: the picture and VRAM** — gap G1: `PS1Console.picture`, the personal-build VRAM snapshot and the Metal `FrameView` | v0.1.0 | [interface-picture.md](v0.1.0/interface-picture.md) | 🟢 |
 | 5g | **The picture on screen** — frames in the player, Settings › Video, screenshots and the VRAM tab | v0.1.0 | [the-picture-on-screen.md](v0.1.0/the-picture-on-screen.md) | 🔒 6b |
 
 ### v0.2.0

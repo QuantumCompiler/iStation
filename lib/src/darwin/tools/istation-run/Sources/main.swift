@@ -4,6 +4,7 @@
 // istation-run — the Swift PS1 console from the command line, with TraceKit recording.
 //
 //   istation-run cpu-check-image <out>          the CPU-check program, as a 512 KB image built here
+//   istation-run gpu-bench-image <out>          the GPU bench, likewise: a screen of quads every frame
 //   istation-run run --bios <image> [--exe <file>] [--frames <n>] [--instructions <trace>]
 //                    [--full-state-interval <n>] [--frame-trace <trace>] [--tty <file>] [--ram-dump <file>]
 //                    [--trace-from <frame>]
@@ -169,6 +170,10 @@ do {
         guard let path = arguments.dropFirst().first else { fail("usage: istation-run cpu-check-image <out>") }
         try Data(CPUCheck.image).write(to: URL(fileURLWithPath: path))
 
+    case "gpu-bench-image":
+        guard let path = arguments.dropFirst().first else { fail("usage: istation-run gpu-bench-image <out>") }
+        try Data(GPUBench.image).write(to: URL(fileURLWithPath: path))
+
     case "run":
         let options = options(arguments.dropFirst(), known: ["bios", "exe", "frames", "instructions", "full-state-interval", "frame-trace", "tty", "ram-dump", "trace-from"])
         guard let biosPath = options["bios"] else { fail("usage: istation-run run --bios <image> …") }
@@ -250,7 +255,7 @@ do {
         if unreadable { exit(2) }
 
     default:
-        fail("usage: istation-run cpu-check-image <out> | run --bios <image> … | diff <left> <right> [--ignore-cycles] [--min-records <n>] | frames <trace>…")
+        fail("usage: istation-run cpu-check-image <out> | gpu-bench-image <out> | run --bios <image> … | diff <left> <right> [--ignore-cycles] [--min-records <n>] | frames <trace>…")
     }
 } catch {
     fail("\(error)")
