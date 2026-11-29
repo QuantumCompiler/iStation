@@ -57,7 +57,7 @@ Every item follows this shape (sections in order; omit one only when it is genui
 
 Rows are in suggested build order. **Gates** name only pending items; an item builds on everything shipped plus its gate chain; no cycles. **Split first** items are groomed into their sub-documents before anyone builds. Moving an item between tables is a `git mv`, its row, its Version cell and its links. Same-table links are bare filenames; cross-table links `../<table-dir>/<file>`; links out of the backlog climb to `lib/documentation/` — `../../../assistant/darwin/…` from a table's directory, one `../` more from an OS folder's (this index itself: `../../assistant/darwin/…`).
 
-**Ids spent so far:** track 1 (`1a`), track 2 (`2a`–`2e`, cancelled), track 3 (`3a`–`3g`), track 4 (`4a`–`4f`), track 5 (`5a`–`5o`), track 6 (`6a`–`6j`), track 7 (`7a`–`7c`); `M1`, `M2` (cancelled); `A1` (cancelled), `A2`.
+**Ids spent so far:** track 1 (`1a`), track 2 (`2a`–`2e`, cancelled), track 3 (`3a`–`3g`), track 4 (`4a`–`4f`), track 5 (`5a`–`5o`), track 6 (`6a`–`6j`), track 7 (`7a`–`7c`); `M1`, `M2` (cancelled), `M3`; `A1` (cancelled), `A2`.
 
 ### Architecture
 
@@ -68,10 +68,11 @@ The structural reshaping queue, claimable by name at any time. A1 (licence tags 
 
 ### Maintenance
 
-The release-agnostic upkeep queue — bugs, polish, performance, developer ergonomics — claimable by name at any time. Empty: M1 (an unreadable library file) and M2 (the emulator chooser's start folder) belonged to the library app and were cancelled with it, 2026-11-07.
+The release-agnostic upkeep queue — bugs, polish, performance, developer ergonomics — claimable by name at any time. M1 (an unreadable library file) and M2 (the emulator chooser's start folder) belonged to the library app and were cancelled with it, 2026-11-07. M3 comes from 5b's real-clock session test, which failed on loaded machines during v0.1.0's group run. Investigated 2026-11-29: in the debug build `swift test` runs, a frame of its BIOS costs 2.5 times its sixtieth, so the test measured the interpreter, not the pace.
 
 | # | Item | Version | File | Status |
 |---|---|---|---|---|
+| M3 | **The real-clock session test** — measures the debug interpreter, not the pace: a BIOS idling in ROM, a ceiling with teeth, no floor | maint. | [real-clock-session-test.md](maintenance/real-clock-session-test.md) | 🟢 |
 
 ### v0.1.0
 

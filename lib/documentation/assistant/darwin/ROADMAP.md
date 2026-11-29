@@ -90,7 +90,9 @@ Then the repository takes the layout and procedure of the user's Apogee reposito
 
 ## Maintenance
 
-Nothing queued: M1 and M2 were the library app's, and retired with it.
+- [ ] **The real-clock session test** measures the debug interpreter, not the pace. In `swift test`'s build a frame of its BIOS costs 41.5 ms of the 16.7 ms it is given, so 48 burners fail its floor 5 of 5, and an unpaced loop passes its ceiling. The fix: a BIOS idling in ROM (8.3 ms a frame), the ceiling kept and the floor dropped, and a loaded twin as the fixture ([M3](../../backlog/darwin/maintenance/real-clock-session-test.md)).
+
+M1 and M2 were the library app's, and retired with it.
 
 ## Decisions needed
 
