@@ -37,6 +37,8 @@ let modules: [Module] = [
     Module(.presentation, "BIOS", uses: ["BusinessPS1", "BusinessSession", "DataLibrary", "PresentationStyles"], testSupport: ["SupportSandbox"]),
     Module(.presentation, "Library", uses: ["BusinessPS1", "BusinessSession", "DataLibrary", "PresentationStyles"], testSupport: ["SupportSandbox"]),
     Module(.presentation, "Acknowledgements", uses: ["PresentationStyles"]),
+    Module(.presentation, "Settings", uses: ["PresentationStyles"], testSupport: ["SupportSandbox"]),
+    Module(.presentation, "Shortcuts", uses: ["PresentationStyles"]),
 ]
 
 /// Shared test fixtures and fakes, each at the lowest layer whose tests use it (ADR 0019).
@@ -52,7 +54,7 @@ let testSupport: [Support] = [
 /// points: nothing in the package is an executable, and nothing imports an app.
 let products: [Product] = [
     .library(name: "PS1Core", targets: ["BusinessR3000A", "BusinessPS1", "BusinessSession"]),
-    .library(name: "EmuKit", targets: ["DataLibrary", "PresentationStyles", "PresentationPlayer", "PresentationBIOS", "PresentationLibrary", "PresentationAcknowledgements"]),
+    .library(name: "EmuKit", targets: ["DataLibrary", "PresentationStyles", "PresentationPlayer", "PresentationBIOS", "PresentationLibrary", "PresentationAcknowledgements", "PresentationSettings", "PresentationShortcuts"]),
     // Personal builds only: no app links it in its App Store routine (ADR 0016).
     .library(name: "TraceKit", targets: ["DataTracing"]),
 ]

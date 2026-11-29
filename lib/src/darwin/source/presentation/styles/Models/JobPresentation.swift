@@ -285,7 +285,7 @@ public struct JobPresentation: Sendable, Equatable {
 
         /// The tooltip naming the button's shortcut, "Stop (⌘.)", for the stop button; nil for the others.
         public var help: String? {
-            role == .stop ? "\(title) (⌘.)" : nil
+            role == .stop ? Shortcut.stopJob.help(title) : nil
         }
     }
 

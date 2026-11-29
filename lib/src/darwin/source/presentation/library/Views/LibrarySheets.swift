@@ -145,7 +145,7 @@ struct RenameSheet: View {
                 Spacer()
                 Button(LibraryText.cancel) { viewModel.cancelRename() }
                     .buttonStyle(SheetButtonStyle(.bordered))
-                    .keyboardShortcut(.cancelAction)
+                    .shortcut(.closeWindow)
                 Button(LibraryText.rename) { viewModel.saveRename() }
                     .buttonStyle(SheetButtonStyle(.primary))
                     .keyboardShortcut(.defaultAction)

@@ -121,11 +121,12 @@ public struct JobSheet: View {
             .help(action.help ?? "")
     }
 
-    /// Stop takes ⌘., the default button Return, and the close button Escape.
+    /// Stop takes the design's ⌘. (`Shortcut.stopJob`), the default button Return, and the close button
+    /// the design's Esc (`Shortcut.closeWindow`).
     private func shortcut(for action: JobPresentation.Action) -> KeyboardShortcut? {
-        if action == job.stopAction { return KeyboardShortcut(".", modifiers: .command) }
+        if action == job.stopAction { return Shortcut.stopJob.keyboardShortcut }
         if action == job.defaultAction { return .defaultAction }
-        if action.role == .close, action == job.escapeAction { return .cancelAction }
+        if action.role == .close, action == job.escapeAction { return Shortcut.closeWindow.keyboardShortcut }
         return nil
     }
 

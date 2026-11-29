@@ -5,7 +5,8 @@
 import PresentationStyles
 import SwiftUI
 
-/// The library's menu items, in the menus the design's Layout page names, while a BIOS is kept and the
+/// The library's menu items, in the menus the design's Layout page names, each bound to its key in the
+/// design's shortcut list (`Shortcut`), while a BIOS is kept and the
 /// library is the window's home: in the File menu, Add Games… (⌘O, Welcome's Choose BIOS File… until a BIOS
 /// is kept), Add Folder… (⇧⌘O), Show in Finder and Remove from Library… (⌘⌫); in the Edit menu, Search
 /// (⌘F); in the View menu, All Games (⌘1) and Recently Played (⌘4), as List and as Grid, the sidebar
@@ -32,10 +33,10 @@ public struct LibraryCommands: Commands {
         CommandGroup(after: .newItem) {
             if isShown() {
                 Button(LibraryText.addGames) { library.chooseGames() }
-                    .keyboardShortcut("o")
+                    .shortcut(.addGames)
                     .disabled(!acts)
                 Button(LibraryText.addFolder) { library.chooseFolder() }
-                    .keyboardShortcut("o", modifiers: [.shift, .command])
+                    .shortcut(.addFolder)
                     .disabled(!acts)
                 Divider()
                 Button(LibraryText.showInFinder) {
@@ -43,14 +44,14 @@ public struct LibraryCommands: Commands {
                 }
                 .disabled(!acts || !library.place.listsGames || library.info?.canShowInFinder != true)
                 Button(LibraryText.removeFromLibrary) { library.askToRemove() }
-                    .keyboardShortcut(.delete, modifiers: .command)
+                    .shortcut(.removeFromLibrary)
                     .disabled(!isActive() || !library.place.listsGames || !library.canRemoveSelected)
             }
         }
         CommandGroup(after: .textEditing) {
             if isShown() {
                 Button(LibraryText.search) { search?.focus() }
-                    .keyboardShortcut("f")
+                    .shortcut(.search)
                     .disabled(!acts || search == nil)
             }
         }
@@ -71,10 +72,10 @@ public struct LibraryCommands: Commands {
                 Button(library.isShowingSidebar ? LibraryText.hideSidebarItem : LibraryText.showSidebarItem) {
                     library.toggleSidebar()
                 }
-                .keyboardShortcut("s", modifiers: [.control, .command])
+                .shortcut(.sidebar)
                 .disabled(!acts)
                 Button(library.showsInfo ? LibraryText.hideGameInfo : LibraryText.showGameInfo) { library.toggleInfo() }
-                    .keyboardShortcut("i")
+                    .shortcut(.gameInfo)
                     .disabled(!acts || !library.canToggleInfo)
                 Divider()
             }
@@ -115,11 +116,11 @@ public struct LibraryMenuItem: View {
         switch kind {
         case .play:
             Button(LibraryText.play) { library.play() }
-                .keyboardShortcut(.return, modifiers: [])
+                .shortcut(.playSelectedGame)
                 .disabled(!isActive() || !library.place.listsGames || !library.canPlaySelected)
         case .place(let place):
             Button(place.title) { library.go(to: place) }
-                .keyboardShortcut(KeyEquivalent(place.shortcutKey))
+                .shortcut(place.shortcut)
                 .disabled(!isActive() || !library.canAct)
         }
     }

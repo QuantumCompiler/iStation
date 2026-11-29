@@ -25,7 +25,7 @@ enum BIOSText {
     /// Welcome's button that opens the file chooser.
     static let chooseBIOSFile = "Choose BIOS File…"
     /// Its tooltip, naming its shortcut.
-    static let chooseBIOSFileHelp = "Choose BIOS File (⌘O)"
+    static let chooseBIOSFileHelp = Shortcut.chooseBIOSFile.help("Choose BIOS File")
     /// Welcome's button that opens the acknowledgements.
     static let acknowledgements = "Acknowledgements"
     /// Welcome's closing caption (contract row C47).

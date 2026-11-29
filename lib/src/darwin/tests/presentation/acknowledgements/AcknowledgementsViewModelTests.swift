@@ -21,6 +21,27 @@ import Testing
         #expect(screen.state == .listed)
         #expect(screen.entries.map(\.name) == ["First", "Second"])
     }
+
+    @Test func eachNoticeStartsClosedAndOpensAlone() {
+        let entries = ["First", "Second"].map {
+            Acknowledgement(name: $0, licence: "MIT", notice: "Notice of \($0)", source: URL(fileURLWithPath: "/\($0)"))
+        }
+        let screen = AcknowledgementsViewModel(entries: entries)
+        #expect(entries.allSatisfy { !screen.showsNotice(of: $0) })
+        screen.showNotice(of: entries[1])
+        #expect(!screen.showsNotice(of: entries[0]) && screen.showsNotice(of: entries[1]))
+        #expect(screen.openNotices == ["Second"])
+        screen.showNotice(of: entries[1], false)
+        #expect(screen.openNotices.isEmpty)
+    }
+
+    @Test func aNoticeTheScreenDoesntListCantOpen() {
+        let listed = Acknowledgement(name: "Listed", licence: "MIT", notice: "Notice", source: URL(fileURLWithPath: "/listed"))
+        let other = Acknowledgement(name: "Other", licence: "MIT", notice: "Notice", source: URL(fileURLWithPath: "/other"))
+        let screen = AcknowledgementsViewModel(entries: [listed])
+        screen.showNotice(of: other)
+        #expect(screen.openNotices.isEmpty)
+    }
 }
 
 @Suite struct AcknowledgementListTests {

@@ -162,6 +162,9 @@ struct TokensTests {
         "formatColumn": \.formatColumn, "sizeColumn": \.sizeColumn, "lastPlayedColumn": \.lastPlayedColumn,
         "infoArtHeight": \.infoArtHeight, "factNameWidth": \.factNameWidth, "emptyWidth": \.emptyWidth,
         "gamesMinWidth": \.gamesMinWidth,
+        "settingsWidth": \.settingsWidth, "settingsLabelWidth": \.settingsLabelWidth, "personalLabelWidth": \.personalLabelWidth,
+        "acknowledgementsWidth": \.acknowledgementsWidth, "shortcutsWidth": \.shortcutsWidth, "shortcutsMaxHeight": \.shortcutsMaxHeight,
+        "aboutIcon": \.aboutIcon,
     ]
 
     @Test("Every space has its Metrics member")

@@ -13,9 +13,15 @@ public struct Keycap: View {
         self.glyphs = glyphs
     }
 
-    /// The keycap for a shortcut the app binds, so the shortcuts sheet can't disagree with the menus.
+    /// The keycap for a shortcut SwiftUI binds.
     public init(_ shortcut: KeyboardShortcut) {
         self.init(Self.glyphs(for: shortcut))
+    }
+
+    /// The keycap for one of the design's shortcuts, as the Keyboard Shortcuts sheet lists it, from the
+    /// same list the menus bind their keys from.
+    public init(_ shortcut: Shortcut) {
+        self.init(shortcut.glyphs)
     }
 
     public var body: some View {
@@ -69,6 +75,10 @@ private struct KeycapRow: View {
 
 #Preview("Keycap") {
     KeycapRow(keycaps: [Keycap("⌘O"), Keycap("⇧⌘O"), Keycap("↩")])
+}
+
+#Preview("From the shortcut list") {
+    KeycapRow(keycaps: [Keycap(Shortcut.addFolder), Keycap(Shortcut.playSelectedGame), Keycap(Shortcut.moveSelection), Keycap(Shortcut.closeWindow)])
 }
 
 #Preview("From shortcuts") {

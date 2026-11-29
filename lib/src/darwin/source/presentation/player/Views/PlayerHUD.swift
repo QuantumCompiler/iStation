@@ -27,14 +27,14 @@ struct PlayerHUD: View {
             }
             Spacer(minLength: 0)
             if viewModel.isFullScreen {
-                HUDButton(viewModel.pauseTitle, symbol: viewModel.state == .paused ? Symbols.play : Symbols.pause, key: "⌘P") {
+                HUDButton(viewModel.pauseTitle, symbol: viewModel.state == .paused ? Symbols.play : Symbols.pause, shortcut: .pauseOrResume) {
                     viewModel.togglePause()
                 }
                 .disabled(!viewModel.canTogglePause)
-                HUDButton("Exit full screen", symbol: Symbols.fullScreen, key: "Esc") {
+                HUDButton("Exit full screen", symbol: Symbols.fullScreen, shortcut: .closeWindow) {
                     viewModel.exitFullScreen()
                 }
-                .keyboardShortcut(.escape, modifiers: [])
+                .shortcut(.closeWindow)
             }
         }
         .padding(.vertical, Metrics.space2)
@@ -54,15 +54,15 @@ struct PlayerHUD: View {
 private struct HUDButton: View {
     let title: String
     let symbol: String
-    let key: String
+    let shortcut: Shortcut
     let action: () -> Void
     @Environment(\.isEnabled) private var isEnabled
     @State private var isHovered = false
 
-    init(_ title: String, symbol: String, key: String, action: @escaping () -> Void) {
+    init(_ title: String, symbol: String, shortcut: Shortcut, action: @escaping () -> Void) {
         self.title = title
         self.symbol = symbol
-        self.key = key
+        self.shortcut = shortcut
         self.action = action
     }
 
@@ -80,7 +80,7 @@ private struct HUDButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
-        .help("\(title) (\(key))")
+        .help(shortcut.help(title))
         .accessibilityLabel(title)
     }
 }

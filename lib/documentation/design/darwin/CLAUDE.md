@@ -18,8 +18,8 @@ Context for agents changing the design of the Apple apps. [README.md](README.md)
 | A new state worth seeing | a preset in `PRESETS` and `PRESET_NAMES` in `html/main.html`; a board `html/Mac-<Name>.dc.html` or `html/iOS-<Name>.dc.html` copied from a sibling with its `start=`, `<title>` and `$preview` size; its entry in `json/canvas.json` (page, frame clear of others, title) and `order`; the state table in `Layout.dc.html` if it's a new kind of state |
 | A color, size, font, space, radius or duration | `json/tokens.json`, then `node tools/sync.mjs`; add a `contrastPairs` entry for any new text pair; the Foundations boards follow |
 | The prototype's shared CSS, icons or shortcuts | `html/main.html`, then `node tools/sync.mjs` (copies them into `Foundations-Components.dc.html` and `Layout.dc.html`); a new shortcut also needs its case in `keyAction()` |
-| What backs a part | `ROWS` and `GAPS` in `html/Contract.dc.html`, and the part's `data-contract` ids in `html/main.html` |
-| A gap closed by the backend | its rows' tag (gap → ready or app) and note in `Contract.dc.html`, with how it was checked in `EVIDENCE`; the `has` flags or `level === 'today'` branches in `main.html` that drew its fallback; the Today boards if what today means has moved |
+| What backs a part | `ROWS` and `GAPS` in `html/Contract.dc.html`, and the part's `data-contract` ids in `html/main.html`; a decision or a call left open in `DECISIONS` or `CALLS` in `html/Contract-Evidence.dc.html` |
+| A gap closed by the backend | its rows' tag (gap → ready or app) and note in `Contract.dc.html`, with how it was checked in `EVIDENCE` (`Contract-Evidence.dc.html`); the `has` flags or `level === 'today'` branches in `main.html` that drew its fallback; the Today boards if what today means has moved |
 
 ## The format's gotchas
 
@@ -38,8 +38,8 @@ Context for agents changing the design of the Apple apps. [README.md](README.md)
 
 ## How to check a change
 
-1. `node tools/check.mjs` must pass, and `node tools/check.mjs --render` after any markup change.
+1. `node tools/check.mjs` must pass, and `node tools/check.mjs --render` after any markup change or any growth of a document board (Contract, Contract-Evidence, Layout, Processes, the Foundations and Exploration): it fails on one whose content outgrows its frame, which the canvas caps at 8,000 tall, so split the board (a new file, its `canvas.json` entry and frame) rather than let the canvas cut it off.
 2. Open it over the local server (README.md) and click through the flows you touched, with the keyboard as well as the mouse.
 3. Look at screenshots of what you changed in each theme (the App board's Tweaks, or Settings › Appearance) and at the minimum window size (the `library-min` and `player-min` presets).
-4. Verify any row you tag ready against the real backend with a harmless call (a probe package linking `PS1Core` and `EmuKit` by path, `istation-run`'s usage, or the module's tests), and record how in `EVIDENCE`. Anything you couldn't verify is tagged verify.
+4. Verify any row you tag ready against the real backend with a harmless call (a probe package linking `PS1Core` and `EmuKit` by path, `istation-run`'s usage, or the module's tests), and record how in `EVIDENCE` (`html/Contract-Evidence.dc.html`). Anything you couldn't verify is tagged verify.
 5. `python3 lib/scripts/validate_docs.py lib/documentation` from the repository root, since this folder's Markdown is part of the docs.

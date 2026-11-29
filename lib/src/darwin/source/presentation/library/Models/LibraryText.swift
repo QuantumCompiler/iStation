@@ -15,22 +15,22 @@ enum LibraryText {
 
     /// The sidebar button while the sidebar shows, and its tooltip.
     static let hideSidebar = "Hide the sidebar"
-    static let hideSidebarHelp = "Hide the sidebar (⌃⌘S)"
+    static let hideSidebarHelp = Shortcut.sidebar.help(hideSidebar)
     /// The sidebar button while it's hidden, and its tooltip.
     static let showSidebar = "Show the sidebar"
-    static let showSidebarHelp = "Show the sidebar (⌃⌘S)"
+    static let showSidebarHelp = Shortcut.sidebar.help(showSidebar)
     /// The toolbar's Add Games button, and its tooltip.
     static let addGamesButton = "Add Games"
-    static let addGamesHelp = "Add Games (⌘O)"
+    static let addGamesHelp = Shortcut.addGames.help(addGamesButton)
     /// The toolbar's Add Folder button, and its tooltip.
     static let addFolderButton = "Add Folder"
-    static let addFolderHelp = "Add Folder (⇧⌘O)"
+    static let addFolderHelp = Shortcut.addFolder.help(addFolderButton)
     /// The view buttons.
     static let showAsList = "Show as list"
     static let showAsGrid = "Show as grid"
     /// The Game info button, and its tooltip.
     static let gameInfo = "Game info"
-    static let gameInfoHelp = "Game info (⌘I)"
+    static let gameInfoHelp = Shortcut.gameInfo.help(gameInfo)
     /// The search field's placeholder, which VoiceOver names it by: SwiftUI's toolbar search field takes
     /// no other name, so the design's "Search games" label isn't drawn.
     static let search = "Search"
@@ -106,12 +106,12 @@ enum LibraryText {
     static let cantFindFile = "iStation can’t find this file. It may have been moved, renamed or deleted."
     /// Game info's buttons and their tooltips.
     static let play = "Play"
-    static let playHelp = "Play (↩)"
+    static let playHelp = Shortcut.playSelectedGame.help(play)
     static let locate = "Locate…"
     static let locateHelp = "Find the file"
     static let showInFinder = "Show in Finder"
     static let removeFromLibrary = "Remove from Library…"
-    static let removeFromLibraryHelp = "Remove from Library (⌘⌫)"
+    static let removeFromLibraryHelp = Shortcut.removeFromLibrary.help("Remove from Library")
     static let rename = "Rename"
     /// Why a disc's Play is off until v0.2.0.
     static let discsPlayLater = "Discs play from v0.2.0."

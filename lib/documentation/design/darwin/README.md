@@ -8,7 +8,7 @@ The design of the macOS app (SwiftUI, first) and the iOS app (SwiftUI, from v0.4
 
 | Page | Holds |
 |---|---|
-| **Build** | **App**: one interactive prototype of both apps, driven by a clock so jobs progress and frames count. **One board per screen and state** (66), each mounting the prototype at a named start preset with the clock stopped. **Contract**: every part mapped to what backs it, tagged ready, app, gap or verify; the 13 gaps with their change, fallback and version; the decisions and the calls left open. **Layout**: regions and sizes, minimums and breakpoints, navigation, every keyboard shortcut and menu, the states each screen draws, each piece in SwiftUI. **Processes**: the app, its console thread, the frameworks and the files it reads and writes. |
+| **Build** | **App**: one interactive prototype of both apps, driven by a clock so jobs progress and frames count. **One board per screen and state** (66), each mounting the prototype at a named start preset with the clock stopped. **Contract**: every part mapped to what backs it, tagged ready, app, gap or verify, and the 13 gaps with their change, fallback and version; **Contract, continued** (`Contract-Evidence`), below it: the decisions, the calls left open and how the ready rows were checked, split off in 5e so each board fits the canvas's 8,000-tall frames. **Layout**: regions and sizes, minimums and breakpoints, navigation, every keyboard shortcut and menu, the states each screen draws, each piece in SwiftUI. **Processes**: the app, its console thread, the frameworks and the files it reads and writes. |
 | **Foundations** | Color tokens in dark, light and high-contrast themes with each pair's contrast computed; type, spacing, radii and motion; every component in its states. |
 | **Exploration** | The three early directions and three accents, kept for reference. |
 
@@ -23,8 +23,9 @@ lib/documentation/design/darwin/
 ├── README.md, CLAUDE.md
 ├── html/
 │   ├── main.html            the prototype: every screen, sheet, alert and flow, one file
-│   ├── <Board>.dc.html      one board per screen and state (Mac-*, iOS-*), plus Contract, Layout,
-│   │                        Processes, Foundations-Color, -Type, -Components and Exploration
+│   ├── <Board>.dc.html      one board per screen and state (Mac-*, iOS-*), plus Contract,
+│   │                        Contract-Evidence, Layout, Processes, Foundations-Color, -Type,
+│   │                        -Components and Exploration
 │   └── support.js           a small standalone runtime: repo-only, never published
 ├── json/
 │   ├── canvas.json          the canvas's index: every board's page, frame and title
@@ -70,7 +71,7 @@ node lib/documentation/design/darwin/tools/check.mjs
 node lib/documentation/design/darwin/tools/check.mjs --render
 ```
 
-The first checks the logic and the files: tokens match `tokens.json`, every color pair meets its contrast minimum, no hex color or emoji sits outside the tokens, every start preset runs 30 clock ticks without throwing or rendering `undefined` or `NaN`, eight scripted flows end where they should, every listed shortcut reaches an action, every contract row the prototype names exists, every preset has a board, and `canvas.json` lists every file. `--render` also loads every board and every preset in headless Chrome (set `CHROME` if it isn't in `/Applications`).
+The first checks the logic and the files: tokens match `tokens.json`, every color pair meets its contrast minimum, no hex color or emoji sits outside the tokens, every start preset runs 30 clock ticks without throwing or rendering `undefined` or `NaN`, eight scripted flows end where they should, every listed shortcut reaches an action, every contract row the prototype names exists, every preset has a board, `canvas.json` lists every file, and each document board (one the canvas expands to fill its frame: Contract, Contract-Evidence, Layout, Processes, the Foundations and Exploration) has its frame as its `$preview` size, no taller than the canvas's 8,000. `--render` also loads every board and every preset in headless Chrome (set `CHROME` if it isn't in `/Applications`), and measures each document board at its frame's width, failing on one whose content is taller than its frame, which the canvas would cut off: split such a board, as the Contract's evidence was.
 
 ## Data
 

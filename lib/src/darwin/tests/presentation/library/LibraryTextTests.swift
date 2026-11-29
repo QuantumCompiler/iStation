@@ -56,7 +56,7 @@ import Testing
         ]
             + ScanViewModel.Step.allCases.map { "'\($0.name)'" }
             + OpeningViewModel.Step.allCases.map { "'\($0.name)'" }
-            + LibraryPlace.allCases.flatMap { ["'\($0.title)'", "'\($0.shortcut)'"] }
+            + LibraryPlace.allCases.flatMap { ["'\($0.title)'", "'\($0.shortcut.glyphs)'"] }
             + LibraryPlace.Section.allCases.map { "title: '\($0.title)'" }
             + LibraryLayout.Column.allCases.map { "label: '\($0.title)'" }
         for sentence in sentences {
@@ -128,7 +128,7 @@ import Testing
         #expect(LibraryPlace.Section.library.places == [.allGames, .recentlyPlayed])
         #expect(LibraryPlace.Section.console.places == [.bios])
         #expect(LibraryPlace.allCases.map(\.help) == ["All Games (⌘1)", "Recently Played (⌘4)", "BIOS (⌘6)"])
-        #expect(LibraryPlace.allCases.map(\.shortcutKey) == ["1", "4", "6"])
+        #expect(LibraryPlace.allCases.map(\.shortcut) == [.allGames, .recentlyPlayed, .bios])
         #expect(LibraryPlace.allCases.map(\.symbol) == [Symbols.allGames, Symbols.recentlyPlayed, Symbols.bios])
         #expect(LibraryPlace.allCases.map(\.listsGames) == [true, true, false])
     }

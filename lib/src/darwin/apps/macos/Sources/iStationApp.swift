@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+import AppKit
 import BusinessSession
 import DataLibrary
 import Foundation
@@ -8,13 +9,18 @@ import PresentationAcknowledgements
 import PresentationBIOS
 import PresentationLibrary
 import PresentationPlayer
+import PresentationSettings
+import PresentationShortcuts
 import PresentationStyles
 import SwiftUI
 
 /// The macOS app: one main window — Welcome until a BIOS is kept, then the library, its sidebar's places
-/// the games and the BIOS pane, and the player while a run plays, with its toolbar and the Game menu — and
-/// the acknowledgements window from the app menu. The composition root: it builds the library, the console
-/// sessions and the view-models, and holds no logic.
+/// the games and the BIOS pane, and the player while a run plays, with its toolbar — and over it the
+/// Keyboard Shortcuts sheet (⌘/); the acknowledgements window (⌥⌘A), the standard About panel, and
+/// Settings (⌘,), the two windows closing on Esc. The menu bar is the Layout board's: iStation, File, View, Game, Console and Help, every
+/// key from the design's shortcut list. Every window draws in the theme and at the text size Settings
+/// holds. The composition root: it builds the library, the console sessions, the settings and the
+/// view-models, and holds no logic.
 @main
 struct iStationApp: App {
     /// The player's console session, paced by the system's clock. The player drives it; Run the BIOS
@@ -28,8 +34,22 @@ struct iStationApp: App {
     @State private var check: BIOSCheckViewModel
     @State private var library: LibraryViewModel
     @State private var acknowledgements = AcknowledgementsViewModel(entries: Acknowledgement.bundled(for: "macOS"))
+    /// The settings, kept in the app's own defaults: the theme and text size every window draws in.
+    @State private var settings: SettingsViewModel
+    /// The Keyboard Shortcuts sheet, over the main window.
+    @State private var shortcuts: KeyboardShortcutsViewModel
+    /// Applies the theme to the app at launch, on every change and when Increase Contrast changes.
+    private let themeApplier: ThemeApplier
 
     init() {
+        // One item holds ⌃⌘F: the View menu's Enter Full Screen, the player's, so AppKit adds none of its
+        // own. Registered, so nothing is written to the app's defaults.
+        UserDefaults.standard.register(defaults: ["NSFullScreenMenuItemEverywhere": false])
+        let themeApplier = ThemeApplier()
+        let settings = SettingsViewModel(store: UserDefaultsSettingsStore(defaults: .standard)) { theme in
+            themeApplier.apply(theme)
+        }
+        themeApplier.start(with: settings.theme)
         let session = ConsoleSession()
         let checkSession = ConsoleSession()
         // One library.json, kept by the BIOS screens and the library alike.
@@ -41,11 +61,16 @@ struct iStationApp: App {
         let check = BIOSCheckViewModel(session: checkSession, storage: LibraryBIOSStorage(store: store), onKept: { record in
             pane.kept(record)
         })
-        // The BIOS check's chooser and sheet, the BIOS pane's alert, and Run the BIOS while the pane reads the
-        // BIOS, cover the library as its own do: so nothing of the library powers on the session meanwhile.
+        // The Keyboard Shortcuts sheet opens only while nothing else is open over the window, which it
+        // asks of the library and the player once they exist.
+        let window = WindowCover()
+        let shortcuts = KeyboardShortcutsViewModel { window.isCovered() }
+        // The BIOS check's chooser and sheet, the BIOS pane's alert, Run the BIOS while the pane reads the
+        // BIOS, and the Keyboard Shortcuts sheet cover the library as its own do: so nothing of the library
+        // powers on the session meanwhile.
         let library = LibraryViewModel(
             storage: LibraryStoreStorage(store: store), session: session, home: Self.homeFolder,
-            isCovered: { check.isChoosingFile || check.isShowingJob || pane.alert != nil || pane.isStarting },
+            isCovered: { check.isChoosingFile || check.isShowingJob || pane.alert != nil || pane.isStarting || shortcuts.isShowing },
             onRun: { run in
                 player.started(PlayerRun(
                     biosFileName: run.biosFileName, biosSize: run.biosSize,
@@ -54,24 +79,29 @@ struct iStationApp: App {
             },
             onBIOSMoved: { pane.kept($0) }
         )
+        window.isCovered = { !library.canAct || player.alert != nil }
         self.session = session
         self.checkSession = checkSession
         _player = State(initialValue: player)
         _pane = State(initialValue: pane)
         _check = State(initialValue: check)
         _library = State(initialValue: library)
+        _settings = State(initialValue: settings)
+        _shortcuts = State(initialValue: shortcuts)
+        self.themeApplier = themeApplier
     }
 
     var body: some Scene {
         // One window, one console at a time: a single `Window`, not a group, so neither File › New
         // nor the tab bar's + opens a second window over the same player.
         Window(Self.windowTitle, id: Self.mainWindowID) {
-            MainWindow(player: player, pane: pane, check: check, library: library, idleTitle: Self.windowTitle)
+            MainWindow(player: player, pane: pane, check: check, library: library, shortcuts: shortcuts, idleTitle: Self.windowTitle)
+                .appliesSettings(settings)
         }
         .defaultSize(width: Metrics.mac.windowWidth, height: Metrics.mac.windowHeight)
         .commands {
-            AcknowledgementsCommand()
-            PlayerCommands(viewModel: player, isActive: { MainWindow.playerShows(player: player, library: library) }) {
+            AppMenuCommands(settings: settings)
+            PlayerCommands(viewModel: player, isActive: { MainWindow.playerShows(player: player, library: library) && !shortcuts.isShowing }) {
                 LibraryMenuItem.play(library) { showsLibrary }
                 Divider()
             }
@@ -79,10 +109,21 @@ struct iStationApp: App {
                 LibraryMenuItem.place(.bios, of: library) { showsLibrary }
             }
             LibraryCommands(library: library, isShown: { pane.hasBIOS }, isActive: { showsLibrary })
+            KeyboardShortcutsCommands(viewModel: shortcuts, windowID: Self.mainWindowID)
         }
 
-        Window("Acknowledgements", id: AcknowledgementsCommand.windowID) {
+        // Esc closes the two window scenes beside the main one, as the design's Esc closes any open window.
+        Window(AcknowledgementsText.title, id: AppMenuCommands.acknowledgementsWindowID) {
             AcknowledgementsView(viewModel: acknowledgements)
+                .appliesSettings(settings)
+                .closesOnEscape(windowID: AppMenuCommands.acknowledgementsWindowID)
+        }
+
+        // Settings… (⌘,) in the app menu comes with the scene.
+        Settings {
+            SettingsView(viewModel: settings)
+                .appliesSettings(settings)
+                .closesOnEscape(windowID: nil)
         }
     }
 
@@ -123,14 +164,15 @@ struct iStationApp: App {
 
 /// The main window's content: the player while a run plays, else the library once a BIOS is kept, else
 /// Welcome. The library keeps the window while a PS-EXE's opening job shows, though the player's session
-/// is already running, until the job hands the run to the player. The check's chooser and sheet, and the
-/// window's full screen, sit around all three, so a check that keeps a BIOS outlasts Welcome and lands on
-/// the library, and a run that ends in full screen leaves it.
+/// is already running, until the job hands the run to the player. The check's chooser and sheet, the
+/// Keyboard Shortcuts sheet and the window's full screen sit around all three, so a check that keeps a
+/// BIOS outlasts Welcome and lands on the library, and a run that ends in full screen leaves it.
 struct MainWindow: View {
     let player: PlayerViewModel
     let pane: BIOSPaneViewModel
     let check: BIOSCheckViewModel
     let library: LibraryViewModel
+    let shortcuts: KeyboardShortcutsViewModel
     let idleTitle: String
     @Environment(\.openWindow) private var openWindow
 
@@ -144,11 +186,12 @@ struct MainWindow: View {
                     BIOSPaneView(viewModel: pane, check: check)
                 }
             } else {
-                WelcomeView(check: check) { openWindow(id: AcknowledgementsCommand.windowID) }
+                WelcomeView(check: check) { openWindow(id: AppMenuCommands.acknowledgementsWindowID) }
                     .navigationTitle(idleTitle)
             }
         }
         .biosCheck(check)
+        .keyboardShortcutsSheet(shortcuts)
         .playerFullScreen(player)
         .toolbarBackground(Palette.toolbar, for: .windowToolbar)
         .frame(minWidth: Metrics.mac.windowMinWidth, minHeight: Metrics.mac.windowMinHeight - Metrics.mac.toolbar)
@@ -166,15 +209,29 @@ struct MainWindow: View {
     }
 }
 
-/// "Acknowledgements…" in the app menu, after "About iStation".
-struct AcknowledgementsCommand: Commands {
-    static let windowID = "acknowledgements"
+/// What the main window has open over it, for the Keyboard Shortcuts sheet, which opens only over
+/// nothing: set once the library and the player it asks exist, since the library asks the sheet too.
+@MainActor
+final class WindowCover {
+    /// Whether a sheet, chooser or alert other than the Keyboard Shortcuts sheet is open over the window.
+    var isCovered: @MainActor () -> Bool = { false }
+}
 
+/// The app menu as the Layout board gives it: About iStation, the standard About panel with the version
+/// and the build routine; Acknowledgements… (⌥⌘A); then Settings… (⌘,), which the Settings scene brings
+/// with its key, Hide and Quit, the system's.
+struct AppMenuCommands: Commands {
+    /// The acknowledgements window's identifier.
+    static let acknowledgementsWindowID = "acknowledgements"
+
+    let settings: SettingsViewModel
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        CommandGroup(after: .appInfo) {
-            Button("Acknowledgements…") { openWindow(id: Self.windowID) }
+        CommandGroup(replacing: .appInfo) {
+            Button(About.menuItem) { AboutPanel.show(textSize: settings.textSize) }
+            Button(AcknowledgementsText.menuItem) { openWindow(id: Self.acknowledgementsWindowID) }
+                .shortcut(.acknowledgements)
         }
     }
 }

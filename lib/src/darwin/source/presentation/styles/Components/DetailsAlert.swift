@@ -127,77 +127,10 @@ public struct DetailsAlert: View {
 
     private func shortcut(of role: Action.Role) -> KeyboardShortcut? {
         switch role {
-        case .cancel: .cancelAction
+        case .cancel: Shortcut.closeWindow.keyboardShortcut
         case .primary: .defaultAction
         case .destructive, .secondary: nil
         }
-    }
-}
-
-/// The Details disclosure as the design draws it: "Details" in the accent's text color with a
-/// turning chevron, and the content below it at the alert's full width rather than indented.
-private struct DetailsDisclosureStyle: DisclosureGroupStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        DetailsDisclosure(configuration: configuration)
-    }
-}
-
-private struct DetailsDisclosure: View {
-    let configuration: DisclosureGroupStyleConfiguration
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.space2) {
-            Button {
-                withAnimation(Motion.animation(Motion.base, reduceMotion: reduceMotion)) {
-                    configuration.isExpanded.toggle()
-                }
-            } label: {
-                HStack(spacing: Metrics.space1) {
-                    Image(systemName: Symbols.forward)
-                        .imageScale(.small)
-                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
-                    configuration.label
-                }
-                .textStyle(.callout)
-                .foregroundStyle(Palette.accentText)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityValue(configuration.isExpanded ? "Shown" : "Hidden")
-            if configuration.isExpanded {
-                configuration.content
-            }
-        }
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// Exact text — a call, an error, a tool's report — as the design shows it: monospaced, wrapped and
-/// selectable, on the content's fill inside a hairline edge. Internal to the alert's Details and the
-/// job sheet's output.
-struct CodeBlock: View {
-    private let text: String
-
-    /// A block showing `text` as it is.
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Metrics.radiusControl)
-        Text(text)
-            .textStyle(.caption, monospaced: true)
-            .multilineTextAlignment(.leading)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.enabled)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, Metrics.space2)
-            .padding(.horizontal, Metrics.space3)
-            .foregroundStyle(Palette.text)
-            .background(Palette.content, in: shape)
-            .overlay(shape.strokeBorder(Palette.separator))
     }
 }
 

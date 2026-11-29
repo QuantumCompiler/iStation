@@ -67,20 +67,18 @@ public enum LibraryPlace: String, Sendable, CaseIterable, Identifiable {
         }
     }
 
-    /// The digit ⌘ goes with to show it: 1, 4 and 6, as the design numbers every place it will have.
-    public var shortcutKey: Character {
+    /// Its shortcut from the design's list, ⌘ and the digit the design numbers every place it will have
+    /// with: ⌘1, ⌘4 and ⌘6. `LibraryMenuItem.place` binds it, once for each place in the menus.
+    public var shortcut: Shortcut {
         switch self {
-        case .allGames: "1"
-        case .recentlyPlayed: "4"
-        case .bios: "6"
+        case .allGames: .allGames
+        case .recentlyPlayed: .recentlyPlayed
+        case .bios: .bios
         }
     }
 
-    /// Its shortcut as the design writes it: "⌘1".
-    public var shortcut: String { "⌘\(shortcutKey)" }
-
     /// Its tooltip, naming its shortcut: "All Games (⌘1)".
-    public var help: String { "\(title) (\(shortcut))" }
+    public var help: String { shortcut.help(title) }
 
     /// Whether it lists games, so the table, the grid, search and Game info show.
     public var listsGames: Bool { self != .bios }

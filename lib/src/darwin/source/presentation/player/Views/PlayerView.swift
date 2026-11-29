@@ -127,7 +127,7 @@ private struct PausedOverlay: View {
                     .accessibilityAddTraits(.isHeader)
                 Button("Resume") { viewModel.resume() }
                     .buttonStyle(SheetButtonStyle(.primary))
-                    .help("Resume (⌘P)")
+                    .help(Shortcut.pauseOrResume.help("Resume"))
             }
         }
     }

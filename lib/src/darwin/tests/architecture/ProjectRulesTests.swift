@@ -99,65 +99,239 @@ import Testing
     /// Modules that exist only in personal builds: their imports sit under `#if PERSONAL_BUILD`.
     static let toolModules: Set<String> = ["DataTracing"]
 
-    /// The core's personal-only symbols — the debug snapshot and the tracing console (v0.1.0 item 6a):
-    /// a shipped file names them only under `#if PERSONAL_BUILD`, as the core declares them there.
-    static let personalOnlySymbols = ["PS1DebugSnapshot", "PS1TracingConsole", "debugSnapshot"]
+    /// The personal-only symbols: the core's debug snapshot and tracing console (v0.1.0 item 6a), and
+    /// Settings' Personal tab and its two options (5e). A shipped file names them only under
+    /// `#if PERSONAL_BUILD`, as their modules declare them there, so a release build, which CI doesn't
+    /// compile, can't be broken by a use a personal build compiles.
+    static let personalOnlySymbols = [
+        "PS1DebugSnapshot", "PS1TracingConsole", "debugSnapshot",
+        "PersonalSettingsView", "showsDebugDrawer", "showDebugDrawer", "keepsBIOSPutchar", "keepBIOSPutchar",
+    ]
 
-    /// A line without its `//` comment, doc comments included: a comment may name a personal-only
-    /// symbol, or follow an `#endif`, and is not code. A `//` inside a string literal is kept.
-    static func code(of line: String) -> String {
-        var inString = false, escaped = false
-        var previous: Character?
-        for index in line.indices {
-            let character = line[index]
-            if inString {
-                if escaped { escaped = false } else if character == "\\" { escaped = true } else if character == "\"" { inString = false }
-                previous = nil
-            } else if character == "\"" {
-                inString = true
-                previous = nil
-            } else if character == "/", previous == "/" {
-                return String(line[..<line.index(before: index)])
+    /// Personal-only members whose names are too plain to forbid everywhere, each forbidden only in the
+    /// files that can see it: Settings' Personal tab (`SettingsTab.personal`, and its name,
+    /// `SettingsText.personal`), in the `settings` module and in a file that imports it. A use there
+    /// outside `#if PERSONAL_BUILD` would break only the release build, which CI doesn't compile.
+    static let personalOnlyMembers: [(member: String, module: String, folder: String)] = [
+        ("personal", "PresentationSettings", "source/presentation/settings/"),
+    ]
+
+    /// One line as the rules read it: its code without comments, and the same code with every string's
+    /// contents blanked, the two the same length in characters. A key, a directive or a call is looked for
+    /// in `masked`, so a string's words are never one; a key's glyph, a personal-only symbol or a key's
+    /// argument is read from `code`, strings and all.
+    struct CodeLine {
+        let code: String
+        let masked: String
+    }
+
+    /// How the lexer stands at a line's start: how deep in block comments (Swift's nest), and, inside a
+    /// multi-line string, how many `#` its delimiters carry.
+    struct LexState {
+        var commentDepth = 0
+        var multilineHashes: Int?
+    }
+
+    /// Each of a file's lines as the rules read it (`CodeLine`), lexed as Swift reads them: no comment is
+    /// code — `//` to the line's end, doc comments included, and `/* … */`, nested and across lines — so a
+    /// comment may name a personal-only symbol or a key's glyph, follow an `#endif` or `#else`, or hold
+    /// an `#if` the compiler never sees. A string is `"…"`, `"""…"""` across lines, or a raw one,
+    /// `#"…"#` or `#"""…"""#`, which only its quote followed by as many `#` closes; an escape (`\` in a
+    /// plain string, `\#` in a raw one) closes none, and a `//` or `/*` inside one starts no comment.
+    static func code(of lines: [String]) -> [CodeLine] {
+        var state = LexState()
+        return lines.map { line in
+            let (code, masked) = lex(line, &state)
+            return CodeLine(code: String(code), masked: String(masked))
+        }
+    }
+
+    /// A line's code without its comments, and the same with every string's contents blanked.
+    static func lex(_ line: String, _ state: inout LexState) -> (code: [Character], masked: [Character]) {
+        let characters = Array(line)
+        var code: [Character] = [], masked: [Character] = []
+        var index = 0, singleLineHashes: Int?
+        func keep(_ count: Int, blank: Bool) {
+            for character in characters[index..<min(index + count, characters.count)] {
+                code.append(character)
+                masked.append(blank ? " " : character)
+            }
+            index += count
+        }
+        func hashes(from start: Int) -> Int {
+            var end = start
+            while end < characters.count, characters[end] == "#" { end += 1 }
+            return end - start
+        }
+        func quotes(at start: Int, _ count: Int) -> Bool {
+            start + count <= characters.count && characters[start..<(start + count)].allSatisfy { $0 == "\"" }
+        }
+        /// Inside a string whose delimiter is `quoteCount` quotes and `hashCount` `#`: whether it closes at
+        /// `index`, else how long the escape or character there is.
+        func step(quoteCount: Int, hashCount: Int) -> (closes: Bool, length: Int) {
+            if quotes(at: index, quoteCount), hashes(from: index + quoteCount) >= hashCount { return (true, quoteCount + hashCount) }
+            if characters[index] == "\\", hashes(from: index + 1) >= hashCount { return (false, hashCount + 2) }
+            return (false, 1)
+        }
+        while index < characters.count {
+            let character = characters[index], next = index + 1 < characters.count ? characters[index + 1] : nil
+            if state.commentDepth > 0 {
+                if character == "/", next == "*" {
+                    state.commentDepth += 1
+                    index += 2
+                } else if character == "*", next == "/" {
+                    state.commentDepth -= 1
+                    index += 2
+                    if state.commentDepth == 0 {
+                        code.append(" ")
+                        masked.append(" ")
+                    }
+                } else {
+                    index += 1
+                }
+            } else if let hashCount = state.multilineHashes {
+                let (closes, length) = step(quoteCount: 3, hashCount: hashCount)
+                if closes { state.multilineHashes = nil }
+                keep(length, blank: !closes)
+            } else if let hashCount = singleLineHashes {
+                let (closes, length) = step(quoteCount: 1, hashCount: hashCount)
+                if closes { singleLineHashes = nil }
+                keep(length, blank: !closes)
+            } else if character == "/", next == "/" {
+                break
+            } else if character == "/", next == "*" {
+                state.commentDepth = 1
+                index += 2
+            } else if character == "#" || character == "\"", case let hashCount = hashes(from: index), quotes(at: index + hashCount, 1) {
+                if quotes(at: index + hashCount, 3) {
+                    state.multilineHashes = hashCount
+                    keep(hashCount + 3, blank: false)
+                } else {
+                    singleLineHashes = hashCount
+                    keep(hashCount + 1, blank: false)
+                }
             } else {
-                previous = character
+                keep(1, blank: false)
             }
         }
-        return line
+        return (code, masked)
+    }
+
+    /// A conditional-compilation directive: `#if` or `#elseif` with its condition, `#else` or `#endif`.
+    enum Directive: Equatable {
+        case `if`(String), elseif(String), `else`, endif
+    }
+
+    /// The directive a line's masked code is, if it is one: the word, then whatever follows it — after a
+    /// space, a tab or a parenthesis (`#if(DEBUG)`, `#elseif(os(macOS))`) — as its condition.
+    static func directive(_ masked: String) -> Directive? {
+        let trimmed = masked.trimmingCharacters(in: .whitespaces)
+        if let found = Pattern.captures(#"^#(if|elseif)\b\s*(.*)$"#, in: trimmed).first, let word = found[0] {
+            let condition = (found[1] ?? "").trimmingCharacters(in: .whitespaces)
+            return word == "if" ? .if(condition) : .elseif(condition)
+        }
+        guard let word = Pattern.captures(#"^#(else|endif)\b"#, in: trimmed).first?.first ?? nil else { return nil }
+        return word == "else" ? .else : .endif
+    }
+
+    /// Each match of `pattern` in `line`'s masked code, its group `group` read back from the code at the
+    /// same place: the masked code finds it, so no string's contents do, and the code says what it holds.
+    static func captures(_ pattern: String, group: Int, in line: CodeLine) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let masked = line.masked, code = Array(line.code)
+        return regex.matches(in: masked, range: NSRange(masked.startIndex..., in: masked)).compactMap { match in
+            guard let range = Range(match.range(at: group), in: masked) else { return nil }
+            let lower = masked.distance(from: masked.startIndex, to: range.lowerBound)
+            let upper = masked.distance(from: masked.startIndex, to: range.upperBound)
+            return String(code[lower..<upper])
+        }
+    }
+
+    /// Whether an `#if` or `#elseif` condition holds only in a personal build: `PERSONAL_BUILD` alone, or
+    /// an `&&` conjunction with it as one of its terms, parentheses allowed. Any `||` or `!` counts as
+    /// unguarded — `PERSONAL_BUILD || os(macOS)` and `!(PERSONAL_BUILD)` hold in a release build — and so
+    /// does a negation of another term, which a nested `#if` writes instead.
+    static func isPersonalOnly(_ condition: String) -> Bool {
+        guard !condition.contains("||"), !condition.contains("!") else { return false }
+        let terms = condition.replacingOccurrences(of: "(", with: " ").replacingOccurrences(of: ")", with: " ")
+            .components(separatedBy: "&&").map { $0.trimmingCharacters(in: .whitespaces) }
+        return terms.contains("PERSONAL_BUILD")
     }
 
     /// What breaks the personal-only rule in `files`: a tool module imported, or one of the core's
-    /// personal-only symbols named, outside an active `#if PERSONAL_BUILD` frame (that frame's `#else`
-    /// is a release build), and a debug view that does not open with `#if PERSONAL_BUILD`.
+    /// personal-only symbols named, outside an active frame whose condition `isPersonalOnly` (that
+    /// frame's `#else` is a release build, and an `#elseif` branch is its own condition's), and a debug
+    /// view that does not sit wholly inside `#if PERSONAL_BUILD` (`debugViewGuardViolation`). Directives
+    /// are read from the code with strings blanked, so an `#if` inside a string opens no frame; the
+    /// symbols from the code with strings kept, so a string that names one counts.
     static func personalOnlyViolations(in files: [SourceFile]) -> Violations {
         var violations = Violations()
         let symbols = #"\b("# + personalOnlySymbols.joined(separator: "|") + #")\b"#
         for file in files {
+            let imports = file.imports
+            let members = Self.personalOnlyMembers.filter { file.path.hasPrefix($0.folder) || imports.contains($0.module) }
+            let lines = Self.code(of: file.lines)
             var frames: [(condition: String, inElse: Bool)] = []
-            for (number, line) in file.lines.enumerated() {
-                let code = Self.code(of: line)
-                let trimmed = code.trimmingCharacters(in: .whitespaces)
-                if trimmed.hasPrefix("#if ") {
-                    frames.append((String(trimmed.dropFirst(4)), false))
-                } else if trimmed.hasPrefix("#elseif "), !frames.isEmpty {
-                    frames[frames.count - 1] = (String(trimmed.dropFirst(8)), false)
-                } else if trimmed == "#else", !frames.isEmpty {
-                    frames[frames.count - 1].inElse = true
-                } else if trimmed == "#endif", !frames.isEmpty {
-                    frames.removeLast()
-                } else if !frames.contains(where: { !$0.inElse && Pattern.matches(#"(^|[\s(&|])PERSONAL_BUILD\b"#, in: $0.condition) }) {
+            for (number, line) in lines.enumerated() {
+                switch Self.directive(line.masked) {
+                case .if(let condition):
+                    frames.append((condition, false))
+                case .elseif(let condition):
+                    if !frames.isEmpty { frames[frames.count - 1] = (condition, false) }
+                case .else:
+                    if !frames.isEmpty { frames[frames.count - 1].inElse = true }
+                case .endif:
+                    if !frames.isEmpty { frames.removeLast() }
+                case nil where !frames.contains(where: { !$0.inElse && Self.isPersonalOnly($0.condition) }):
+                    let code = line.code
                     if let imported = SourceFile(path: file.path, text: code).imports.first, Self.toolModules.contains(imported) {
                         violations.add("tool in a release build", "\(file.path):\(number + 1)", "imports \(imported) outside #if PERSONAL_BUILD")
                     }
                     if let symbol = Pattern.captures(symbols, in: code).first?.first ?? nil {
                         violations.add("tool in a release build", "\(file.path):\(number + 1)", "names \(symbol) outside #if PERSONAL_BUILD")
                     }
+                    for (member, _, _) in members where Pattern.matches(#"\.\s*"# + member + #"\b"#, in: code) {
+                        violations.add("tool in a release build", "\(file.path):\(number + 1)", "names .\(member) outside #if PERSONAL_BUILD")
+                    }
+                case nil:
+                    break
                 }
             }
-            if file.isInside("Debug"), file.lines.first(where: { !$0.isEmpty && !$0.hasPrefix("//") }) != "#if PERSONAL_BUILD" {
-                violations.add("tool in a release build", file.path, "a debug view that does not open with #if PERSONAL_BUILD")
+            if file.isInside("Debug"), let problem = Self.debugViewGuardViolation(lines) {
+                violations.add("tool in a release build", file.path, problem)
             }
         }
         return violations
+    }
+
+    /// What keeps a debug view's file from sitting wholly inside `#if PERSONAL_BUILD`: its first line of
+    /// code not that `#if`, or the frame it opens turning to `#elseif` or `#else`, or closing, before the
+    /// file's last line of code — either leaves what follows in a release build. Nil when it holds.
+    static func debugViewGuardViolation(_ lines: [CodeLine]) -> String? {
+        let code = lines.enumerated().filter { !$0.element.masked.trimmingCharacters(in: .whitespaces).isEmpty }
+        guard let first = code.first, Self.directive(first.element.masked) == .if("PERSONAL_BUILD") else {
+            return "a debug view that does not open with #if PERSONAL_BUILD"
+        }
+        var depth = 0
+        for (index, line) in code {
+            switch Self.directive(line.masked) {
+            case .if:
+                depth += 1
+            case .elseif, .else:
+                if depth == 1 {
+                    let word = Self.directive(line.masked) == .else ? "#else" : "#elseif"
+                    return "a debug view whose #if PERSONAL_BUILD turns to \(word) at line \(index + 1), before the file ends"
+                }
+            case .endif:
+                depth -= 1
+                if depth == 0 {
+                    return index == code.last?.offset ? nil : "a debug view whose #if PERSONAL_BUILD ends at line \(index + 1), before the file does"
+                }
+            case nil:
+                break
+            }
+        }
+        return nil
     }
 
     @Test("Tools, debug views and the core's personal-only symbols compile only into personal builds")
@@ -189,10 +363,60 @@ import Testing
             let inside = PS1TracingConsole<NoTracer>()
             #endif // PERSONAL_BUILD
             let after = PS1TracingConsole<NoTracer>()
+            #if DEBUG || PERSONAL_BUILD
+            let debugToo = PS1TracingConsole<NoTracer>()
+            #endif
+            #if (PERSONAL_BUILD && os(macOS))
+            let macOnly: PS1DebugSnapshot? = nil
+            #endif
+            #if PERSONAL_BUILD
+            let commented = PS1TracingConsole<NoTracer>()
+            #endif /* PERSONAL_BUILD */
+            let afterBlock = PS1TracingConsole<NoTracer>()
+            #if PERSONAL_BUILD && os(iOS)
+            let phone = PS1TracingConsole<NoTracer>()
+            #else /* macOS, and every App Store build */
+            let mac = PS1TracingConsole<NoTracer>()
+            #endif
+            /* /* nested */ debugSnapshot, still in a comment */
+            let pattern = "/*"
+            let afterString = PS1Console().debugSnapshot
+            /*
+            #if PERSONAL_BUILD
+            */ let opened: PS1DebugSnapshot? = nil
+            #if PERSONAL_BUILD
+            let personal = PS1TracingConsole<NoTracer>()
+            #elseif(os(macOS))
+            let parenthesized: PS1DebugSnapshot? = nil
+            #endif
+            #if PERSONAL_BUILD
+            let personalToo = PS1TracingConsole<NoTracer>()
+            #elseif\tos(macOS)
+            let tabbed: PS1DebugSnapshot? = nil
+            #endif
+            #if(PERSONAL_BUILD)
+            let guardedToo = PS1TracingConsole<NoTracer>()
+            #endif
+            #if PERSONAL_BUILD
+            #if(DEBUG)
+            let debugBuild = 1
+            #endif
+            let stillPersonal = PS1TracingConsole<NoTracer>()
+            #endif
+            let tip = #"say "hi"#; let site = "https://example.invalid"; let raw = PS1Console().debugSnapshot
+            let text = \"\"\"
+            #if PERSONAL_BUILD
+            \"\"\"
+            let inText: PS1DebugSnapshot? = nil
             """)
         let violations = Self.personalOnlyViolations(in: [planted])
         let flagged = violations.lines.map { Pattern.captures(#"Planted\.swift:(\d+): names (\w+)"#, in: $0).first ?? [] }
-        let expected: [[String?]] = [["4", "debugSnapshot"], ["11", "PS1DebugSnapshot"], ["14", "PS1TracingConsole"], ["16", "debugSnapshot"], ["20", "PS1TracingConsole"]]
+        let expected: [[String?]] = [
+            ["4", "debugSnapshot"], ["11", "PS1DebugSnapshot"], ["14", "PS1TracingConsole"], ["16", "debugSnapshot"], ["20", "PS1TracingConsole"], ["22", "PS1TracingConsole"],
+            ["30", "PS1TracingConsole"], ["34", "PS1TracingConsole"], ["38", "debugSnapshot"], ["41", "PS1DebugSnapshot"],
+            // A directive a parenthesis or a tab follows is one; a raw string's quote, or an #if in a string, is no code.
+            ["45", "PS1DebugSnapshot"], ["50", "PS1DebugSnapshot"], ["61", "debugSnapshot"], ["65", "PS1DebugSnapshot"],
+        ]
         #expect(flagged == expected, "\(violations.report)")
         let guarded = SourceFile(path: "source/business/ps1/Guarded.swift", text: """
             #if PERSONAL_BUILD
@@ -200,6 +424,221 @@ import Testing
             #endif
             """)
         #expect(Self.personalOnlyViolations(in: [guarded]).isEmpty)
+    }
+
+    @Test("The personal-only check fails on Settings' Personal tab, its case or its options named outside #if PERSONAL_BUILD")
+    func thePersonalTabStaysOutOfAppStoreBuilds() {
+        let planted = SourceFile(path: "source/presentation/settings/Views/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            #if PERSONAL_BUILD
+            let tab = PersonalSettingsView(viewModel: settings)
+            #else
+            let drawer = settings.showsDebugDrawer
+            #endif
+            settings.keepBIOSPutchar(false)
+            #if PERSONAL_BUILD
+            settings.showDebugDrawer(settings.keepsBIOSPutchar)
+            let opensOnPersonal = settings.tab == .personal
+            #endif
+            private var opensOnPersonal: Bool { viewModel.tab == .personal }
+            let name = SettingsText.personal // .personal, in a comment
+            #if PERSONAL_BUILD || os(macOS)
+            let either = settings.showsDebugDrawer
+            #endif
+            #if !(PERSONAL_BUILD)
+            let negated = PersonalSettingsView(viewModel: settings)
+            #endif
+            #if os(macOS) && (PERSONAL_BUILD)
+            let both = settings.keepsBIOSPutchar
+            #endif
+            settings.showDebugDrawer(false)
+            let keeps = settings.keepsBIOSPutchar
+            """)
+        let violations = Self.personalOnlyViolations(in: [planted])
+        let flagged = violations.lines.map { Pattern.captures(#"Planted\.swift:(\d+): names ([.\w]+)"#, in: $0).first ?? [] }
+        #expect(flagged == [
+            ["5", "showsDebugDrawer"], ["7", "keepBIOSPutchar"], ["12", ".personal"], ["13", ".personal"], ["15", "showsDebugDrawer"], ["18", "PersonalSettingsView"],
+            ["23", "showDebugDrawer"], ["24", "keepsBIOSPutchar"],
+        ], "\(violations.report)")
+        // The app sees the tab through its import; a module that can't see it may say .personal of its own.
+        let app = SourceFile(path: "apps/macos/Sources/Planted.swift", text: "import PresentationSettings\nlet tab: SettingsTab = .personal\n")
+        #expect(Self.personalOnlyViolations(in: [app]).lines.contains { $0.contains("Planted.swift:2: names .personal") })
+        let elsewhere = SourceFile(path: "source/presentation/library/Models/Planted.swift", text: "import PresentationStyles\nlet kind = Kind.personal\n")
+        #expect(Self.personalOnlyViolations(in: [elsewhere]).isEmpty)
+        let debugView = SourceFile(path: "source/presentation/settings/Debug/PersonalSettingsView.swift", text: """
+            // SPDX-License-Identifier: MIT
+            import SwiftUI
+            #if PERSONAL_BUILD
+            struct PersonalSettingsView: View {}
+            #endif
+            """)
+        #expect(Self.personalOnlyViolations(in: [debugView]).lines.contains { $0.contains("does not open with #if PERSONAL_BUILD") })
+        // The guard holds the whole file: closed at once, or turned to its #else, it leaves the view in a release build.
+        let debugPath = "source/presentation/settings/Debug/ProbeMemoryView.swift"
+        let closedAtOnce = SourceFile(path: debugPath, text: """
+            // SPDX-License-Identifier: MIT
+            #if PERSONAL_BUILD
+            #endif
+            import SwiftUI
+            struct ProbeMemoryView: View {}
+            """)
+        #expect(Self.personalOnlyViolations(in: [closedAtOnce]).lines == [
+            "[tool in a release build] \(debugPath): a debug view whose #if PERSONAL_BUILD ends at line 3, before the file does",
+        ])
+        let turned = SourceFile(path: debugPath, text: """
+            // SPDX-License-Identifier: MIT
+            #if PERSONAL_BUILD
+            import SwiftUI
+            #else
+            struct ProbeMemoryView {}
+            #endif
+            """)
+        #expect(Self.personalOnlyViolations(in: [turned]).lines == [
+            "[tool in a release build] \(debugPath): a debug view whose #if PERSONAL_BUILD turns to #else at line 4, before the file ends",
+        ])
+        let whole = SourceFile(path: debugPath, text: """
+            // SPDX-License-Identifier: MIT
+            /* A header in a block comment. */
+
+            #if PERSONAL_BUILD
+            import SwiftUI
+            #if os(macOS)
+            struct ProbeMemoryView: View {}
+            #else
+            struct ProbePhoneView: View {}
+            #endif
+            #endif // PERSONAL_BUILD
+            """)
+        #expect(Self.personalOnlyViolations(in: [whole]).isEmpty, "\(Self.personalOnlyViolations(in: [whole]).report)")
+    }
+
+    /// The files that may write a key (5e): the design's shortcut list, the modifier that binds one of its
+    /// shortcuts, and the keycap that draws a SwiftUI shortcut's glyphs. Everything else takes its keys
+    /// from the list, so the menus and the Keyboard Shortcuts sheet can't disagree.
+    static let keyFiles: Set<String> = [
+        "source/presentation/styles/Models/Shortcut.swift",
+        "source/presentation/styles/Components/ShortcutBinding.swift",
+        "source/presentation/styles/Components/Keycap.swift",
+    ]
+
+    /// What breaks the shortcut rule in `files`, outside `keyFiles` and comments: a SwiftUI key or
+    /// shortcut built by hand (`KeyEquivalent`, `KeyboardShortcut(…)` or `KeyboardShortcut.init(…)`, an
+    /// `.init(…)` on a line that names `KeyboardShortcut`, `EventModifiers`, `.cancelAction`, which is
+    /// Esc), a `keyboardShortcut(…)`, with its dot or bare as a `View` extension calls it, given a
+    /// character, a named key, modifiers, an `.init(…)` or a `KeyboardShortcut`, a list shortcut's
+    /// `.keyEquivalent`, which binds it even while it is off, a key handled by hand with SwiftUI's
+    /// `onKeyPress` in any of its forms (`"w"`, `keys:`, `characters:`, a trailing closure alone), dotted
+    /// or bare, an AppKit or UIKit key (`keyEquivalent:` or `keyEquivalent =` without the dot, as an
+    /// `NSMenuItem` takes one, `keyEquivalentModifierMask`, `UIKeyCommand`) or key handled by hand (an
+    /// `NSEvent` monitor, `addLocalMonitorForEvents` or `addGlobalMonitorForEvents`, an override of
+    /// `keyDown(with:)`, `performKeyEquivalent(with:)` or `pressesBegan(_:with:)`), and a key's glyph
+    /// (⌘ ⌃ ⌥ ⇧ ⌫ ↩) written into the code, or its `\u{…}` escape, a raw string's `\#u{…}` too, as a
+    /// tooltip naming its key would. A key or a call is looked for in the code with strings blanked, so a
+    /// string's words are none; a glyph, and what a `keyboardShortcut(…)` is given, in the code itself. A
+    /// shortcut is bound with `.shortcut(.name)`; `.keyboardShortcut(.defaultAction)`, the system's Return
+    /// for a sheet's or alert's default button, which the design's list doesn't name, and a shortcut
+    /// worked out from the list (`Shortcut.name.keyboardShortcut`, nil while it is off) pass. 6e's game
+    /// keys, plain keys the game takes, are not the list's: they will need a carve-out of their own here
+    /// when they come, the key-down handling that reads them among it. It reads the source line by line,
+    /// not types: a key or modifier built across several lines, under a type alias, or worked out at run
+    /// time (a glyph from its scalar) can pass it, which review holds.
+    static func keyViolations(in files: [SourceFile]) -> Violations {
+        var violations = Violations()
+        let handMade = #"\bKeyEquivalent\b|\bKeyboardShortcut\s*(\.\s*init\s*)?\(|\bEventModifiers\b|\.cancelAction\b"#
+        let builtFromType = #"\bKeyboardShortcut\b.*\.\s*init\s*\("#
+        let handled = #"(?<![\w])\.?\s*onKeyPress\b"#
+        let platformKey = #"(?<![.\w])keyEquivalent\s*[:=]|\bkeyEquivalentModifierMask\b|\bUIKeyCommand\b"#
+            + #"|\badd(?:Local|Global)MonitorForEvents\b|\bfunc\s+(?:keyDown|performKeyEquivalent|pressesBegan)\b"#
+        let glyph = #"[⌘⌃⌥⇧⌫↩]|\\[#]*u\{0*(?i:2318|2303|2325|21E7|232B|21A9)\}"#
+        let namedKey = #"^\s*\.(return|escape|delete|deleteForward|space|tab|upArrow|downArrow|leftArrow|rightArrow|home|end|pageUp|pageDown|clear)\b"#
+        for file in files where !keyFiles.contains(file.path) {
+            for (number, line) in Self.code(of: file.lines).enumerated() {
+                let place = "\(file.path):\(number + 1)", masked = line.masked
+                if Pattern.matches(handMade, in: masked) || Pattern.matches(builtFromType, in: masked) {
+                    violations.add("key written by hand", place, "builds a key; take it from the shortcut list (Shortcut)")
+                }
+                for argument in Self.captures(#"(?<![\w])\.?\s*keyboardShortcut\s*\(([^)]*)"#, group: 1, in: line)
+                where argument.contains("\"") || argument.contains("modifiers:") || Pattern.matches(namedKey, in: argument)
+                    || Pattern.matches(#"\.\s*init\s*\(|\bKeyboardShortcut\b"#, in: argument) {
+                    violations.add("key written by hand", place, "binds .keyboardShortcut(\(argument)); bind .shortcut(.name) from the shortcut list")
+                }
+                if Pattern.matches(#"\.keyEquivalent\b"#, in: masked) {
+                    violations.add("key written by hand", place, "takes a shortcut's .keyEquivalent, which binds it even while it is off; bind .shortcut(.name)")
+                }
+                if Pattern.matches(handled, in: masked) {
+                    violations.add("key written by hand", place, "handles a key with .onKeyPress(…); bind .shortcut(.name) from the shortcut list")
+                }
+                if Pattern.matches(platformKey, in: masked) {
+                    violations.add("key written by hand", place, "builds or handles an AppKit or UIKit key; bind .shortcut(.name) from the shortcut list")
+                }
+                if Pattern.matches(glyph, in: line.code) {
+                    violations.add("key written by hand", place, "writes a key's glyph; take it from the shortcut list (glyphs, help(_:))")
+                }
+            }
+        }
+        return violations
+    }
+
+    @Test("Every key the apps bind or name comes from the design's shortcut list")
+    func keysComeFromTheShortcutList() {
+        let violations = Self.keyViolations(in: Self.shippedFiles)
+        #expect(violations.isEmpty, "\(violations.report)")
+    }
+
+    @Test("The shortcut rule fails on a key, a modifier or a glyph written outside the shortcut list")
+    func theShortcutRuleCatchesItsViolations() {
+        let planted = SourceFile(path: "source/presentation/library/Views/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            /// Opens it: ⌘O, a comment, which doesn't count.
+            Button("Open") { open() }.keyboardShortcut("o")
+            Button("Open") { open() }.keyboardShortcut(.return, modifiers: [])
+            Button("Cancel") { cancel() }.keyboardShortcut(.cancelAction)
+            Button("Play") { play() }.keyboardShortcut(KeyEquivalent("p"))
+            let stop = KeyboardShortcut(".", modifiers: .command)
+            let held: EventModifiers = [.command]
+            Button("Add") { add() }.help("Add Games (⌘O)")
+            Button("Add") { add() }.shortcut(.addGames).help(Shortcut.addGames.help("Add Games"))
+            Button("Done") { done() }.keyboardShortcut(.defaultAction)
+            Button(action.title) { perform(action) }.keyboardShortcut(shortcut(for: action)) // ⌘.
+            Button("Exit") { exit() }.keyboardShortcut(.escape)
+            Button("Done") { done() }.keyboardShortcut(.init(.escape))
+            private static var resetKey: KeyboardShortcut { KeyboardShortcut.init("r") }
+            private static var stopKey: KeyboardShortcut { .init(".") }
+            Button("Save") { save() }.keyboardShortcut(Shortcut.saveState.keyEquivalent)
+            Button("Stop") { stop() }.keyboardShortcut(Shortcut.stopJob.keyboardShortcut)
+            private func key(for action: Action) -> KeyboardShortcut? { action.isStop ? Shortcut.stopJob.keyboardShortcut : nil }
+            Text(name).onKeyPress("w") { close(); return .handled }
+            Grid {}.onKeyPress(keys: [.upArrow, .downArrow]) { _ in .handled }
+            let find = NSMenuItem(title: "Find", action: #selector(find), keyEquivalent: "f")
+            find.keyEquivalentModifierMask = [.command, .control]
+            let cancel = UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(cancel))
+            extension View { func plantedCloses() -> some View { keyboardShortcut("w", modifiers: .command) } }
+            extension View { func plantedExits(_ action: @escaping () -> Void) -> some View { onKeyPress(.escape) { action(); return .handled } } }
+            let monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in event.charactersIgnoringModifiers == "w" ? nil : event }
+            override func keyDown(with event: NSEvent) { if event.keyCode == 53 { window?.performClose(nil) } }
+            override func performKeyEquivalent(with event: NSEvent) -> Bool { false }
+            override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {}
+            Button("Add") { add() }.help("Add Games (\\u{2318}O)")
+            Button("Add") { add() }.help("Add Folder (\\u{21e7}\\u{02318}O)")
+            /* Opens it: ⌘O, a block comment, which doesn't count. */
+            let sheet = keyboardShortcutsSheet(viewModel)
+            Text(name).onKeyPress { press in press.characters == "w" ? .handled : .ignored }
+            Button("Add") { add() }.help(#"Add Games (\\#u{2318}O)"#)
+            let tip = #"say "hi"#; let site = "https://example.invalid"; let key = KeyEquivalent("w")
+            let note = "UIKeyCommand and keyEquivalent: are a string's words, not a key"
+            """)
+        let flagged = Self.keyViolations(in: [planted]).lines.compactMap { Pattern.captures(#"Planted\.swift:(\d+):"#, in: $0).first?.first ?? nil }
+        #expect(flagged == [
+            "3", "4", "5", "6", "6", "7", "8", "9", "13", "14", "15", "16", "17", "20", "21", "22", "23", "24",
+            "25", "26", "27", "28", "29", "30", "31", "32",
+            // onKeyPress with a trailing closure alone, a glyph's raw-string escape, and a key after a raw string's quote.
+            "35", "36", "37",
+        ], "\(Self.keyViolations(in: [planted]).report)")
+        let list = SourceFile(path: "source/presentation/styles/Models/Shortcut.swift", text: """
+            public static let addGames = Shortcut("addGames", .library, "Add Games…", .character("o"), .command, .menuItem(.file), item: "5d", isOn: true)
+            case .return: "↩"
+            """)
+        #expect(Self.keyViolations(in: [list]).isEmpty)
     }
 
     /// Each app and the SDK its routines' identifiers are conditioned on.

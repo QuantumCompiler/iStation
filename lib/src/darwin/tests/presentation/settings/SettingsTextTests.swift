@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: MIT
+// SPDX-FileCopyrightText: 2026 iStation contributors
+
+import Foundation
+import PresentationStyles
+@testable import PresentationSettings
+import Testing
+
+/// Settings' words are the design's own: every one the window shows is in the prototype
+/// (`html/main.html`) as it is written, read here by its repository path, read-only.
+@MainActor
+@Suite struct SettingsTextTests {
+    /// html/main.html, located from this file (lib/src/darwin/tests/presentation/settings/SettingsTextTests.swift).
+    static let prototype = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("documentation/design/darwin/html/main.html")
+
+    @Test func everyWordIsTheDesignsOwn() throws {
+        let design = try String(contentsOf: Self.prototype, encoding: .utf8)
+        var words = [
+            "['appearance', '\(SettingsText.appearance)', 'palette']",
+            "<span>\(SettingsText.theme)</span>", "<span>\(SettingsText.textSize)</span>",
+            "<span>\(SettingsText.motion)</span>", SettingsText.motionFollowsTheSystem, "<span>\(SettingsText.preview)</span>",
+            ">\(SettingsText.previewState)</span>", ">\(SettingsText.previewName)</span>", ">\(SettingsText.previewSerial)</span>",
+            ">\(SettingsText.play)</button>",
+        ] + TextSize.allCases.map { "opt('\($0.name)', s.textSize === '\($0.token)'" }
+        // The theme's choices are 5a's names, every one of them in the design's control.
+        words += Theme.allCases.map { "opt('\($0.name)', s.themeChoice === " }
+        #if PERSONAL_BUILD
+        words += [
+            "['personal', '\(SettingsText.personal)', 'person']",
+            ">\(SettingsText.showDebugDrawer)</label>", ">\(SettingsText.keepBIOSPutchar)</label>",
+            ">\(SettingsText.personalOnly)</span>",
+        ]
+        #endif
+        for word in words {
+            #expect(design.contains(word), "html/main.html doesn't say \(word)")
+        }
+    }
+
+    @Test func thePersonalOptionsDefaultAsTheDesignHasThem() throws {
+        let design = try String(contentsOf: Self.prototype, encoding: .utf8)
+        #expect(design.contains("debugDrawer: true, keepTTY: true"))
+        #if PERSONAL_BUILD
+        let settings = SettingsViewModel(store: InMemorySettingsStore())
+        #expect(settings.showsDebugDrawer && settings.keepsBIOSPutchar)
+        #endif
+    }
+}

@@ -76,6 +76,25 @@ public struct LayoutSizes: Sendable, Equatable {
     /// open or Game info closes under the breakpoint. The games' height doesn't follow their text, so the
     /// split view measuring them this narrow asks the window for no height. On iOS, the least iPhone's width.
     public let gamesMinWidth: CGFloat
+    /// The Settings window's width. On iOS, where Settings is a list, the iPhone's width, as `welcomeWidth` is.
+    public let settingsWidth: CGFloat
+    /// The column of names a Settings tab sets its rows in, Appearance's: Theme, Text size, Motion, Preview.
+    public let settingsLabelWidth: CGFloat
+    /// The Personal tab's column of names, wider for its longer ones. On iOS, where Settings is a list, the
+    /// Settings tabs' columns are the Mac's and never apply.
+    public let personalLabelWidth: CGFloat
+    /// The Acknowledgements window's width. On iOS, where the notices are a sheet, the iPhone's width, as
+    /// `welcomeWidth` is.
+    public let acknowledgementsWidth: CGFloat
+    /// The Keyboard Shortcuts sheet's width, wider than other sheets for its two columns of groups. On iOS,
+    /// the iPhone's width, as `sheetWidth` is.
+    public let shortcutsWidth: CGFloat
+    /// The tallest the Keyboard Shortcuts sheet's list grows before it scrolls. On iOS, which has no such
+    /// sheet, the Mac's, and it never applies.
+    public let shortcutsMaxHeight: CGFloat
+    /// The About panel's icon, the disc the design draws while the app has no icon of its own. On iOS,
+    /// which has no About panel, the Mac's, and it never applies.
+    public let aboutIcon: CGFloat
 
     /// A platform's sizes as tokens.json gives them.
     public init(
@@ -87,7 +106,8 @@ public struct LayoutSizes: Sendable, Equatable {
         formatColumnMinWidth: CGFloat, lastPlayedColumnMinWidth: CGFloat, sidebarWithInfoMinWidth: CGFloat,
         nameColumn: CGFloat, consoleColumn: CGFloat, serialColumn: CGFloat, formatColumn: CGFloat, sizeColumn: CGFloat,
         lastPlayedColumn: CGFloat, infoArtHeight: CGFloat, factNameWidth: CGFloat, emptyWidth: CGFloat,
-        gamesMinWidth: CGFloat
+        gamesMinWidth: CGFloat, settingsWidth: CGFloat, settingsLabelWidth: CGFloat, personalLabelWidth: CGFloat,
+        acknowledgementsWidth: CGFloat, shortcutsWidth: CGFloat, shortcutsMaxHeight: CGFloat, aboutIcon: CGFloat
     ) {
         self.control = control
         self.toolbar = toolbar
@@ -119,6 +139,13 @@ public struct LayoutSizes: Sendable, Equatable {
         self.factNameWidth = factNameWidth
         self.emptyWidth = emptyWidth
         self.gamesMinWidth = gamesMinWidth
+        self.settingsWidth = settingsWidth
+        self.settingsLabelWidth = settingsLabelWidth
+        self.personalLabelWidth = personalLabelWidth
+        self.acknowledgementsWidth = acknowledgementsWidth
+        self.shortcutsWidth = shortcutsWidth
+        self.shortcutsMaxHeight = shortcutsMaxHeight
+        self.aboutIcon = aboutIcon
     }
 }
 
@@ -169,7 +196,9 @@ public enum Metrics {
         welcomeWidth: 460, paneMaxWidth: 720,
         formatColumnMinWidth: 880, lastPlayedColumnMinWidth: 700, sidebarWithInfoMinWidth: 1100,
         nameColumn: 180, consoleColumn: 72, serialColumn: 104, formatColumn: 120, sizeColumn: 80,
-        lastPlayedColumn: 130, infoArtHeight: 140, factNameWidth: 96, emptyWidth: 440, gamesMinWidth: 60
+        lastPlayedColumn: 130, infoArtHeight: 140, factNameWidth: 96, emptyWidth: 440, gamesMinWidth: 60,
+        settingsWidth: 680, settingsLabelWidth: 200, personalLabelWidth: 240,
+        acknowledgementsWidth: 560, shortcutsWidth: 620, shortcutsMaxHeight: 440, aboutIcon: 64
     )
 
     /// The iOS app's layout sizes.
@@ -181,7 +210,9 @@ public enum Metrics {
         welcomeWidth: 390, paneMaxWidth: 390,
         formatColumnMinWidth: 880, lastPlayedColumnMinWidth: 700, sidebarWithInfoMinWidth: 1100,
         nameColumn: 180, consoleColumn: 72, serialColumn: 104, formatColumn: 120, sizeColumn: 80,
-        lastPlayedColumn: 130, infoArtHeight: 140, factNameWidth: 96, emptyWidth: 390, gamesMinWidth: 320
+        lastPlayedColumn: 130, infoArtHeight: 140, factNameWidth: 96, emptyWidth: 390, gamesMinWidth: 320,
+        settingsWidth: 390, settingsLabelWidth: 200, personalLabelWidth: 240,
+        acknowledgementsWidth: 390, shortcutsWidth: 390, shortcutsMaxHeight: 440, aboutIcon: 64
     )
 
     /// This platform's layout sizes.

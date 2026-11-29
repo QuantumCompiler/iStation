@@ -33,8 +33,10 @@ extension View {
 }
 
 /// The Game menu: what the app puts first (the library's Play, ↩), then Pause or Resume (⌘P), Reset…
-/// (⌘R), Enter or Exit Full Screen (⌃⌘F) and Stop… (⌘.), each enabled only when it applies and the
-/// player holds the window, as the design's shortcuts give them.
+/// (⌘R) and Stop… (⌘.); and in the View menu, where the design's menus and the system put it, Enter or
+/// Exit Full Screen (⌃⌘F). Each is enabled only when it applies and the player holds the window, and
+/// takes its key from the design's shortcut list (`Shortcut`). The app keeps AppKit from adding its own
+/// Enter Full Screen, so one item holds ⌃⌘F.
 public struct PlayerCommands<Leading: View>: Commands {
     private let viewModel: PlayerViewModel
     private let isActive: @MainActor () -> Bool
@@ -53,22 +55,24 @@ public struct PlayerCommands<Leading: View>: Commands {
     public var body: some Commands {
         // ⌘P is the player's Pause: the File menu's printing items, which have nothing to print, give way.
         CommandGroup(replacing: .printItem) {}
-        CommandMenu("Game") {
+        CommandMenu(Shortcut.Menu.game.title) {
             leading
             Button(viewModel.pauseTitle) { viewModel.togglePause() }
-                .keyboardShortcut("p")
+                .shortcut(.pauseOrResume)
                 .disabled(!isActive() || !viewModel.canTogglePause)
             Button("Reset…") { viewModel.askToReset() }
-                .keyboardShortcut("r")
+                .shortcut(.reset)
                 .disabled(!isActive() || !viewModel.canReset)
             Divider()
-            Button(viewModel.fullScreenTitle) { viewModel.toggleFullScreen() }
-                .keyboardShortcut("f", modifiers: [.control, .command])
-                .disabled(!isActive() || !viewModel.canToggleFullScreen)
-            Divider()
             Button("Stop…") { viewModel.askToStop() }
-                .keyboardShortcut(".")
+                .shortcut(.stopPlaying)
                 .disabled(!isActive() || !viewModel.canStop)
+        }
+        CommandGroup(after: .toolbar) {
+            Divider()
+            Button(viewModel.fullScreenTitle) { viewModel.toggleFullScreen() }
+                .shortcut(.fullScreen)
+                .disabled(!isActive() || !viewModel.canToggleFullScreen)
         }
     }
 }
@@ -138,19 +142,19 @@ private struct PlayerToolbar: ToolbarContent {
             Button { viewModel.askToStop() } label: {
                 Label("Stop and go back to the library", systemImage: Symbols.back)
             }
-            .help("Stop and go back to the library (⌘.)")
+            .help(Shortcut.stopPlaying.help("Stop and go back to the library"))
             .disabled(!viewModel.canStop)
         }
         ToolbarItemGroup(placement: .primaryAction) {
             Button { viewModel.togglePause() } label: {
                 Label(viewModel.pauseTitle, systemImage: viewModel.state == .paused ? Symbols.play : Symbols.pause)
             }
-            .help("\(viewModel.pauseTitle) (⌘P)")
+            .help(Shortcut.pauseOrResume.help(viewModel.pauseTitle))
             .disabled(!viewModel.canTogglePause)
             Button { viewModel.askToReset() } label: {
                 Label("Reset", systemImage: Symbols.reset)
             }
-            .help("Reset (⌘R)")
+            .help(Shortcut.reset.help("Reset"))
             .disabled(!viewModel.canReset)
         }
         // A group of its own: macOS toolbars have no separator item, so the design's separator before
@@ -159,7 +163,7 @@ private struct PlayerToolbar: ToolbarContent {
             Button { viewModel.toggleFullScreen() } label: {
                 Label("Full screen", systemImage: Symbols.fullScreen)
             }
-            .help("Full screen (⌃⌘F)")
+            .help(Shortcut.fullScreen.help("Full screen"))
             .disabled(!viewModel.canToggleFullScreen)
         }
     }
