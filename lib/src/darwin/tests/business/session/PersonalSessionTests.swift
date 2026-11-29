@@ -29,6 +29,21 @@ import Testing
         await session.stop()
     }
 
+    @Test func theRealClockTestsBIOSKeepsItsFramesCheap() async throws {
+        // The real-clock tests' ceiling catches a racing loop only while their BIOS's frame costs far less
+        // than a sixtieth in the build swift test runs (M3, 2026-11-29). Counted, not timed, so load can't
+        // move it: idling in ROM, a frame retires 28,310 instructions; looping in RAM, as `shellBIOS()`'s
+        // shell does, 566,202, which unoptimized cost 41.5 ms and left 5b's ceiling no teeth.
+        let session = ConsoleSession(clock: clock)
+        try await session.powerOn(bios: realClockBIOS())
+        var ticks = Ticks(clock)
+        #expect(await ticks.run(2, session))
+        let perFrame = await session.snapshot.instructions / 2
+        #expect(perFrame > 0)
+        #expect(perFrame <= 30_000, "\(perFrame) instructions a frame")
+        await session.stop()
+    }
+
     @Test func theDebugSnapshotIsThereOncePoweredOn() async throws {
         let session = ConsoleSession(clock: clock)
         #expect(await session.snapshot.debugSnapshot == nil)

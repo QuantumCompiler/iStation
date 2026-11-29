@@ -147,26 +147,52 @@ import Testing
         await session.stop()
     }
 
-    @Test func withTheContinuousClockFramesKeepToTheClockInsteadOfRacing() async throws {
-        // The one real-time test. Unpaced, the code-built BIOS runs thousands of frames in this window,
-        // so the ceiling is what proves the frames are paced. The floor is loose: a loaded machine runs
-        // frames late, and the pace drops what it can't catch up. The exact 60 a second is the
-        // ManualClock tests' proof, over the same FramePace.
+    /// A real-clock window: a session paced by `ContinuousClock`, as the apps run one, powered on with
+    /// `realClockBIOS()`, its frames counted over half a second after its first; and whether a later frame
+    /// ran after the window, within the timeout. The window opens before its first frame is read and
+    /// closes after its last, so it never counts a frame it didn't time.
+    func realClockWindow() async throws -> (frames: Double, elapsed: Double, goesOn: Bool) {
         let session = ConsoleSession()
-        try await session.powerOn(bios: shellBIOS())
+        try await session.powerOn(bios: realClockBIOS())
         // The first frame, waited for with a timeout, so a busy machine's slow start fails nothing.
         #expect(await eventually(session) { $0.frame >= 1 } != nil, "no frame ran within the timeout")
-        // The window opens before its first frame is read and closes after its last, so it never
-        // counts a frame it didn't time.
         let start = ContinuousClock.now
         let first = await session.snapshot.frame
         try await Task.sleep(for: .milliseconds(500))
         let last = await session.snapshot.frame
         let elapsed = start.duration(to: .now).inSeconds
+        let goesOn = await eventually(session) { $0.frame > last } != nil
         await session.stop()
-        let frames = Double(last - first)
-        #expect(frames <= elapsed * 60 + 2, "\(frames) frames in \(elapsed) s: faster than 60 a second")
-        #expect(frames >= elapsed * 60 / 4, "\(frames) frames in \(elapsed) s: slower than 15 a second")
+        return (Double(last - first), elapsed, goesOn)
+    }
+
+    @Test func withTheContinuousClockFramesKeepToTheClockInsteadOfRacing() async throws {
+        // A real-clock test (M3, 2026-11-29), with its loaded twin below. Load only slows frames, so it
+        // asserts what holds at any load: frames go on, and never faster than 60 a second. Its BIOS's
+        // frames cost far less than a sixtieth in swift test's build (`realClockBIOS()`), so a loop that
+        // raced would run far past the ceiling: unpaced, about 1,700 frames a second. How fast frames run
+        // is the ManualClock tests' proof, exactly 60 a second over the same FramePace; a wall-clock rate
+        // from below holds only on an idle machine, and 5b's floor of 15 a second failed under load.
+        let window = try await realClockWindow()
+        #expect(window.goesOn, "no frame ran after the window within the timeout")
+        #expect(window.frames <= window.elapsed * 60 + 2, "\(window.frames) frames in \(window.elapsed) s: faster than 60 a second")
+    }
+
+    @Test func withTheContinuousClockFramesKeepToTheClockUnderLoad() async throws {
+        // The real-clock test with every core kept busy beside it, three spinning threads for each
+        // processor: the load that failed 5b's floor 5 times in 5 (M3). Its assertions hold at any load.
+        let load = MachineLoad()
+        let window: (frames: Double, elapsed: Double, goesOn: Bool)
+        do {
+            window = try await realClockWindow()
+        } catch {
+            // The threads are stopped and joined before the test returns, whatever it throws.
+            #expect(await load.stop(), "a load thread didn't end within the timeout")
+            throw error
+        }
+        #expect(await load.stop(), "a load thread didn't end within the timeout")
+        #expect(window.goesOn, "no frame ran after the window within the timeout")
+        #expect(window.frames <= window.elapsed * 60 + 2, "\(window.frames) frames in \(window.elapsed) s: faster than 60 a second")
     }
 
     // MARK: Pause and resume

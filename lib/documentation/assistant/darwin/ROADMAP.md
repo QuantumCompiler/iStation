@@ -90,7 +90,7 @@ Then the repository takes the layout and procedure of the user's Apogee reposito
 
 ## Maintenance
 
-- [ ] **The real-clock session test** measures the debug interpreter, not the pace. In `swift test`'s build a frame of its BIOS costs 41.5 ms of the 16.7 ms it is given, so 48 burners fail its floor 5 of 5, and an unpaced loop passes its ceiling. The fix: a BIOS idling in ROM (8.3 ms a frame), the ceiling kept and the floor dropped, and a loaded twin as the fixture ([M3](../../backlog/darwin/maintenance/real-clock-session-test.md)).
+- [x] **The real-clock session test** measured the debug interpreter, not the pace. In `swift test`'s build a frame of its BIOS cost 41.5 ms of the 16.7 ms it is given, so 48 burners failed its floor 5 of 5, and an unpaced loop passed its ceiling. It now runs a BIOS idling in ROM, whose frame costs 0.6 ms with M4's cores, keeps its ceiling, drops its floor, and has a loaded twin as the fixture (M3, shipped: [Milestone Z](MILESTONES.md#milestone-z--the-personal-builds-speed-and-the-real-clock-test)).
 
 - [x] **The personal build's frame rate.** Every module compiled at `-Onone`, so the macOS personal app ran a console looping in RAM at 18 frames a second, 10–11 M instructions a second. The cores now compile at `-O` in every build ([ADR 0027](../../adrs/darwin/the-cores-are-optimized-in-every-build.md), the user's call, 2026-11-29), and the app runs that console at 60 and 34 M (M4, shipped: [Milestone Z](MILESTONES.md#milestone-z--the-personal-builds-speed-and-the-real-clock-test)).
 

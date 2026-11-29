@@ -1567,3 +1567,49 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
   - every package module compiled at `-Onone`;
   - the instruction counter added 56% there, and nothing optimized;
   - dropping the counter alone would reach at most 39 frames a second.
+
+**Built** (M3, 2026-11-29):
+- **`BusinessSessionTests`.**
+  - **The real-clock test** (`withTheContinuousClockFramesKeepToTheClockInsteadOfRacing`) runs through `realClockWindow()`. It asserts what holds at any load: frames never run faster than 60 a second (`elapsed × 60 + 2`), and a later frame runs within the timeout. Its floor of 15 a second is gone.
+  - **Its BIOS** is `realClockBIOS()`, which is `stuckBIOS()`, idling in ROM where a fetch is charged about 20 times a RAM fetch's cycles.
+  - **A loaded twin**, `withTheContinuousClockFramesKeepToTheClockUnderLoad`, runs the same assertions beside `MachineLoad`: three spinning threads per active processor, at the default quality of service. Each thread ends at `stop()`, or at its own 10-second deadline should a test never stop it.
+  - **`PersonalSessionTests.theRealClockTestsBIOSKeepsItsFramesCheap`** counts the BIOS's instructions a frame, at most 30,000 (28,310 measured). A count can't be moved by load.
+- **Docs:** DEVELOPER.md's `BusinessSessionTests` row and the Business tests card no longer claim "a floor a loaded machine meets".
+
+**Trade-offs** (M3).
+- **No test proves a wall-clock rate from below.** How fast frames run is the `ManualClock` tests' proof, exactly 60 a second over the same `FramePace`. A rate floor failed under load even on the cheap BIOS: 2 of 5 windows at 96 threads, before M4.
+- **The loaded twin spins every core for about 0.6 s of each `swift test`.** That is 48 threads on this Mac. The tightest real-time limits in the tests that run beside it are 2 s, in the library's and BIOS screens' fakes and `ConsoleRecordingTests`, and ten full runs, in pairs, passed every test.
+- **The loaded twin stops and joins its threads whatever happens**, a thrown error included, before it returns.
+
+**Verified** (M3, 2026-11-29, an M3 Max, after M4):
+- **Re-measured with M4's cores:**
+  - the BIOS's frame costs 0.6 ms in `swift test`'s build;
+  - the session ran 57.8–60.0 frames a second paced;
+  - unpaced it ran about 1,710, which the ceiling catches;
+  - beside 48 or 96 threads it ran 57.9–60.3.
+- **Mutations, each caught and then restored:**
+  - **A clock whose sleeps return at once** failed both real-clock tests: "169.0 frames in 0.51 s" and "233.0 frames in 0.55 s: faster than 60 a second".
+  - **`realClockBIOS()` returning `shellBIOS()`** failed the count at 566,136 instructions a frame.
+  - **The original bug recreated:** the loaded twin with 5b's floor restored, `shellBIOS()`, and `coreOptimization` emptied failed 5 runs of 5, at 4–5 frames in 0.56–0.91 s.
+  - **A frame loop that never sleeps** failed `poweringOnStartsAtFrameZeroAndRunsNoFrameBeforeASixtiethHasPassed`, both real-clock tests and several others.
+- **Two full suites at once, five times:** both real-clock tests passed in all ten runs, and so did every other test, 832 in 18 runs each. Before the fix, 1 of 2 such runs failed: "8 frames in 0.646 s".
+- **The full run:** `lib/scripts/cicd.sh --test` passed, 832 tests in 18 runs (`BusinessSessionTests` 40, up from 38), with no warnings.
+- **Review.** An independent review found nothing Critical or Important, and four Minor findings, now closed:
+  - the loaded twin could leave its threads running if its window threw;
+  - the trade-off above named the wrong timeouts;
+  - three places still spoke of one real-time test;
+  - `MachineLoad`'s comment claimed every access to `running` is under the lock, though `init` sets it before any thread starts.
+
+  Its own probe ran 840 windows. The most frames ever counted over `elapsed × 60` was 0.999, so the ceiling's +2 leaves at least one spare frame. The session suite passed 5 of 5 at load averages of 9 to 19, and the tests built with no warnings.
+
+**Decisions consumed** (M3):
+- 2026-11-29: the cause was the test, not the pace (the investigation's finding, measured):
+  - a frame of `shellBIOS()` cost 41.5 ms of its 16.7 ms in `swift test`'s build;
+  - 48 burners failed the floor 5 of 5;
+  - an unpaced loop passed the ceiling at 24.4 frames a second.
+- 2026-11-29: every open call took its default (the default, taken):
+  - `stuckBIOS()` through `realClockBIOS()`;
+  - liveness instead of a floor;
+  - the loaded twin in every `swift test`, at three threads per processor;
+  - at most 30,000 instructions a frame, in personal builds;
+  - no release-configuration test run added to `cicd.sh`.

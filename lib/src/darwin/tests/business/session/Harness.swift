@@ -30,6 +30,15 @@ func stuckBIOS(printing banner: String = "") -> [UInt8] {
     makeBIOS(printing(banner) + halt)
 }
 
+/// The BIOS the real-clock tests run: `stuckBIOS()`, which idles at the reset vector, in ROM. A fetch from
+/// the BIOS ROM is charged about 20 times the cycles of one from RAM, so a frame retires about 28,000
+/// instructions where one looping in RAM retires about 566,000, and costs far less than a sixtieth in
+/// `swift test`'s build: a loop that raced, unpaced, would run far past 60 frames a second, and the
+/// real-clock tests' ceiling catches it (M3, 2026-11-29). `PersonalSessionTests` holds it to that cost.
+func realClockBIOS() -> [UInt8] {
+    stuckBIOS()
+}
+
 /// A BIOS that calls its own B-function table at 0xB0 with putchar (B(3Dh)) and "A", through a stand-in
 /// table it copies there that only returns: heard only when putchar is captured.
 func putcharBIOS() -> [UInt8] {
@@ -174,6 +183,45 @@ func eventually(_ condition: () -> Bool) async -> Bool {
         try? await Task.sleep(for: .milliseconds(1))
     } while ContinuousClock.now < deadline
     return false
+}
+
+// MARK: - A busy machine, for the real-clock test's loaded twin
+
+/// Threads that keep every core busy while a test runs beside them: by default three for each active
+/// processor, at the default quality of service — the load that failed 5b's real-clock floor 5 times in 5
+/// (M3, 2026-11-29). Each ends at `stop()` or, should a test never call it, at a deadline of its own.
+final class MachineLoad: @unchecked Sendable {
+    // Unchecked Sendable: once `init` has set `running` and started the threads, `stopped` and `running`
+    // are read and written under `lock` only.
+    private let lock = NSLock()
+    private var stopped = false
+    private var running = 0
+
+    /// Starts `threads` spinning threads, each ending by `deadline` from now at the latest.
+    init(threads: Int = 3 * ProcessInfo.processInfo.activeProcessorCount, deadline: Duration = .seconds(10)) {
+        let end = ContinuousClock.now.advanced(by: deadline)
+        running = threads
+        for _ in 0..<threads {
+            let thread = Thread { [self] in
+                var spins = 0
+                while !isStopped, ContinuousClock.now < end {
+                    for _ in 0..<10_000 { spins &+= 1 }
+                }
+                withExtendedLifetime(spins) {}
+                lock.withLock { running -= 1 }
+            }
+            thread.qualityOfService = .default
+            thread.start()
+        }
+    }
+
+    private var isStopped: Bool { lock.withLock { stopped } }
+
+    /// Stops every thread, then waits until each has ended; false if one hadn't within the timeout.
+    func stop() async -> Bool {
+        lock.withLock { stopped = true }
+        return await eventually { lock.withLock { running == 0 } }
+    }
 }
 
 /// The snapshots a stream gives, kept under a lock: the reader appends, the test reads.
