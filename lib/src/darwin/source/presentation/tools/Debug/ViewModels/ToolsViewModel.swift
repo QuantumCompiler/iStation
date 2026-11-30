@@ -7,9 +7,9 @@ import BusinessSession
 import Foundation
 import Observation
 
-/// The personal build's Tools pane, as the design's `Mac-ToolsConsole`, `Mac-ToolsTty`, `Mac-ToolsTrace…`
-/// and `Mac-ToolsCompare` draw it: its tabs — Console, TTY, Trace and Compare (VRAM is 5g's, with the
-/// picture) — and the Console and TTY tabs' values, read from the player's session between frames: its
+/// The personal build's Tools pane, as the design's `Mac-ToolsConsole`, `Mac-ToolsTty`, `Mac-ToolsTrace…`,
+/// `Mac-ToolsCompare` and `Mac-ToolsVram` draw it: its tabs — Console, TTY, Trace, Compare and VRAM (5g's,
+/// `vram`) — and the Console and TTY tabs' values, read from the player's session between frames: its
 /// debug snapshot's registers, PC, HI, LO, SR, CAUSE, EPC and cycles, the instructions it runs a second,
 /// and everything the console printed. They are refreshed each frame while the session runs, and hold
 /// while it is paused (decided 2026-11-22), and once it has stopped. The Trace and Compare tabs are
@@ -33,6 +33,8 @@ public final class ToolsViewModel {
         case trace
         /// Two traces compared.
         case compare
+        /// The console's VRAM, drawn whole.
+        case vram
 
         /// The tab's name in the pane's picker.
         public var name: String {
@@ -41,6 +43,7 @@ public final class ToolsViewModel {
             case .tty: "TTY"
             case .trace: "Trace"
             case .compare: "Compare"
+            case .vram: "VRAM"
             }
         }
     }
@@ -51,6 +54,8 @@ public final class ToolsViewModel {
     public let recorder: TraceRecorderViewModel
     /// The Compare tab.
     public let compare: TraceCompareViewModel
+    /// The VRAM tab, over the same session.
+    public let vram: VRAMViewModel
     /// The session's debug values from its latest snapshot; nil before it has powered on.
     public private(set) var debug: PS1DebugSnapshot?
     /// Where the session is in its life, as its latest snapshot says.
@@ -64,11 +69,13 @@ public final class ToolsViewModel {
     /// The frame and instructions of the snapshot before, to measure from.
     @ObservationIgnored private var lastSample: (frame: Int, instructions: UInt64)?
 
-    /// A pane showing `session`'s values — the player's session — with its Trace and Compare tabs.
+    /// A pane showing `session`'s values — the player's session — with its Trace and Compare tabs, and its
+    /// VRAM tab over the same session.
     public init(session: any ConsoleSessionControls, recorder: TraceRecorderViewModel, compare: TraceCompareViewModel = TraceCompareViewModel()) {
         self.session = session
         self.recorder = recorder
         self.compare = compare
+        self.vram = VRAMViewModel(session: session)
     }
 
     // MARK: - Intents

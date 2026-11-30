@@ -72,21 +72,9 @@ struct PersonalSettingsView: View {
         }
     }
 
-    /// A row: the option's name in the tab's column of names, which turns it on and off as the design's
-    /// label does, then its checkbox in the accent, which carries the same name for VoiceOver.
+    /// A row: the option's name in the tab's column of names, then its checkbox.
     private func option(_ name: String, isOn: Binding<Bool>) -> some View {
-        GridRow {
-            SettingsRowName(name, width: Metrics.layout.personalLabelWidth)
-                .contentShape(Rectangle())
-                .onTapGesture { isOn.wrappedValue.toggle() }
-                .accessibilityHidden(true)
-            Toggle(name, isOn: isOn)
-                .labelsHidden()
-                #if os(macOS)
-                .toggleStyle(.checkbox)
-                #endif
-                .tint(Palette.accent)
-        }
+        SettingsOption(name, width: Metrics.layout.personalLabelWidth, isOn: isOn)
     }
 
     /// Opens `folder` in a Finder window, on the Mac; the iPhone has no Finder.

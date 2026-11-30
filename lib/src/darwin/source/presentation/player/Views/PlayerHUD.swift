@@ -5,7 +5,7 @@ import PresentationStyles
 import SwiftUI
 
 /// The bar along the bottom of the player, as the design draws it: the status chip, what plays, the
-/// frame counter and the frames per second; in full screen, where the toolbar is hidden, also Pause or
+/// frame counter unless Settings › Video turns it off, and the frames per second; in full screen, where the toolbar is hidden, also Pause or
 /// Resume and Exit full screen.
 struct PlayerHUD: View {
     let viewModel: PlayerViewModel
@@ -17,9 +17,11 @@ struct PlayerHUD: View {
                 .textStyle(.body, weight: .semibold)
                 .lineLimit(1)
                 .truncationMode(.tail)
-            Text(viewModel.hudFrameText)
-                .textStyle(.caption, monospaced: true)
-                .foregroundStyle(Palette.secondaryText)
+            if viewModel.showsFrameCounter {
+                Text(viewModel.hudFrameText)
+                    .textStyle(.caption, monospaced: true)
+                    .foregroundStyle(Palette.secondaryText)
+            }
             if let framesPerSecond = viewModel.framesPerSecondText {
                 Text(framesPerSecond)
                     .textStyle(.caption, monospaced: true)
@@ -104,6 +106,10 @@ private struct HUDOnScreen: View {
 
 #Preview("HUD running, first second") {
     HUDOnScreen(viewModel: PreviewPlayer.justStarted())
+}
+
+#Preview("HUD without the frame counter") {
+    HUDOnScreen(viewModel: PreviewPlayer.picture(PlayerVideo(scale: .fit, shape: .television, smoothing: false, showsFrameCounter: false)))
 }
 
 #Preview("HUD paused") {

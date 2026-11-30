@@ -7,8 +7,8 @@ import PresentationStyles
 /// The shape of the console's picture in one display mode: its size in pixels, and the aspect a
 /// television shows it at. Every PS1 mode — 256, 320, 368, 512 or 640 pixels wide, 240 lines or 480
 /// interlaced — fills the same 4:3 screen, so what changes from mode to mode is the shape of its pixels:
-/// square at 320 × 240 and 640 × 480, half as wide as they are tall at 640 × 240. 5g's Video settings
-/// build on it.
+/// square at 320 × 240 and 640 × 480, half as wide as they are tall at 640 × 240. Settings › Video's
+/// scale and shape (`PictureLayout`) build on it.
 public struct PictureGeometry: Sendable, Equatable {
     /// The picture's width in pixels.
     public let width: Int

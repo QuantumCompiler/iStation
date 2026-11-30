@@ -57,6 +57,18 @@ enum ToolsText {
     /// The TTY's caption.
     static let ttyNote = "What the console prints through expansion 2, and through the BIOS’s putchar when Settings › Personal keeps it."
 
+    // MARK: VRAM
+
+    /// What VoiceOver calls VRAM's picture: the design's `aria-label`.
+    static let vramLabel = "VRAM, 1024 by 512 pixels, 16-bit"
+    /// What VRAM's box says before the session has had a console to read, as the design writes it.
+    static let vramPlaceholder = "VRAM · 1024 × 512 · 16-bit"
+    /// VRAM's caption: the design's first sentence, then what it is. The design's second, “Drawn from the
+    /// console’s VRAM after each frame.”, isn't so: the pane shows only while no run plays.
+    static let vramCaption = "Shown at three quarters size. The console’s VRAM as it last held it, read whenever a run pauses."
+    /// What the caption adds while VRAM shows as it was before the console stopped.
+    static let vramHeld = "The console has stopped since: this is its VRAM as it last read."
+
     // MARK: Trace's form
 
     /// What VoiceOver calls the form: the design's `aria-label`.

@@ -165,7 +165,7 @@ import Testing
         "ConsoleRecording", "ConsoleRecorder", "RecordingConsole",
         "PersonalSettingsView", "showsDebugDrawer", "showDebugDrawer", "keepsBIOSPutchar", "keepBIOSPutchar",
         "ToolsView", "ToolsViewModel", "TraceRecorderViewModel", "TraceCompareViewModel", "TraceBIOS", "TraceOptions",
-        "TraceReport", "TraceStep", "TraceComparison", "ConsoleValue", "ConsoleValuesGrid", "traceRecording",
+        "TraceReport", "TraceStep", "TraceComparison", "ConsoleValue", "ConsoleValuesGrid", "traceRecording", "VRAMViewModel", "ToolsVRAMView",
     ] + personalIntegrationSymbols
 
     /// What 5f wired the Tools pane in with, personal-only like the pane: the library's Tools place's
@@ -885,17 +885,22 @@ import Testing
             let compare = TraceCompareViewModel()
             #endif
             let grid = ConsoleValuesGrid(tools.special, columns: 2)
+            #if PERSONAL_BUILD
+            let shown = ToolsVRAMView(vram: VRAMViewModel(session: session))
+            #endif
+            let unguarded = ToolsVRAMView(vram: tools.vram) // 5g's VRAM tab, outside the guard
             """)
         let violations = Self.personalOnlyViolations(in: [planted])
         let lines = violations.lines.map { Pattern.captures(#"Planted\.swift:(\d+): (?:imports|names) (\w+)"#, in: $0).first ?? [] }
         #expect(lines == [
             ["2", "PresentationTools"], ["8", "ToolsView"], ["10", "TraceBIOS"], ["12", "TraceCompareViewModel"], ["14", "ConsoleValuesGrid"],
+            ["18", "ToolsVRAMView"],
         ], "\(violations.report)")
         let first = try #require(Self.personalOnlySymbols.firstIndex(of: "ToolsView"))
-        let everyName = Self.personalOnlySymbols[first..<(first + 12)]
+        let everyName = Self.personalOnlySymbols[first..<(first + 14)]
         #expect(Array(everyName) == [
             "ToolsView", "ToolsViewModel", "TraceRecorderViewModel", "TraceCompareViewModel", "TraceBIOS", "TraceOptions",
-            "TraceReport", "TraceStep", "TraceComparison", "ConsoleValue", "ConsoleValuesGrid", "traceRecording",
+            "TraceReport", "TraceStep", "TraceComparison", "ConsoleValue", "ConsoleValuesGrid", "traceRecording", "VRAMViewModel", "ToolsVRAMView",
         ])
         for name in everyName {
             let use = SourceFile(path: "apps/macos/Sources/Planted.swift", text: "let planted = \(name)\n")

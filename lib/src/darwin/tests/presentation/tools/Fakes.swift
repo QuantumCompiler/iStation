@@ -161,8 +161,21 @@ actor FakeSession: ConsoleSessionControls {
         return stream
     }
 
-    /// No console, so no VRAM: drawing it is 5g's VRAM tab.
-    func vramSnapshot() -> [UInt16]? { nil }
+    /// The VRAM a test gives it, built in code; nil, as no console has, until one does.
+    private var vram: [UInt16]?
+    /// How many times VRAM has been read.
+    private(set) var vramReads = 0
+
+    /// VRAM as a test gave it, counted.
+    func vramSnapshot() -> [UInt16]? {
+        vramReads += 1
+        return vram
+    }
+
+    /// Gives `vram` from now on: VRAM built in code, or nil, as once the console has stopped.
+    func setVRAM(_ vram: [UInt16]?) {
+        self.vram = vram
+    }
 
     /// Sends `snapshot` to every stream, as the session does each frame and each change of state.
     func send(_ snapshot: ConsoleSessionSnapshot) {

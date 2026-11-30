@@ -16,7 +16,7 @@ import Testing
         let settings = SettingsViewModel(store: InMemorySettingsStore())
         #expect(settings.theme == .system)
         #expect(settings.textSize == .medium)
-        #expect(settings.tab == .appearance)
+        #expect(settings.tab == .video, "the first tab, as the design opens on its first")
         #if PERSONAL_BUILD
         #expect(settings.showsDebugDrawer)
         #expect(settings.keepsBIOSPutchar)
@@ -100,6 +100,8 @@ import Testing
     }
 
     @Test func eachTabIsNamedAsTheDesignNamesIt() {
+        #expect(SettingsTab.video.name == "Video")
+        #expect(SettingsView.symbol(of: .video) == Symbols.video)
         #expect(SettingsTab.appearance.name == "Appearance")
         #expect(SettingsView.symbol(of: .appearance) == Symbols.appearance)
         #if PERSONAL_BUILD
@@ -113,11 +115,11 @@ import Testing
     @Test func thePersonalTabIsOnlyInPersonalBuilds() {
         let settings = SettingsViewModel(store: InMemorySettingsStore())
         #if PERSONAL_BUILD
-        #expect(settings.tabs == [.appearance, .personal])
+        #expect(settings.tabs == [.video, .appearance, .personal])
         #else
-        #expect(settings.tabs == [.appearance])
+        #expect(settings.tabs == [.video, .appearance])
         #endif
-        #expect(settings.tabs.first == .appearance)
+        #expect(settings.tabs.first == .video, "as the design orders them, Video before Appearance")
     }
 
     @Test func aRememberedPersonalTabOpensOnlyInAPersonalBuild() {
@@ -125,7 +127,7 @@ import Testing
         #if PERSONAL_BUILD
         #expect(settings.tab == .personal)
         #else
-        #expect(settings.tab == .appearance, "an App Store build reads a remembered Personal tab as Appearance")
+        #expect(settings.tab == .video, "an App Store build reads a remembered Personal tab as the first, Video")
         #endif
     }
 

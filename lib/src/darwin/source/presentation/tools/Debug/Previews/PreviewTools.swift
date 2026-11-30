@@ -13,10 +13,16 @@ import SwiftUI
 /// Tools pane's follow shows it and nothing runs or reads a file.
 actor PreviewToolsSession: ConsoleSessionControls {
     private let current: ConsoleSessionSnapshot
+    /// The VRAM it gives, built in code; nil, as no console has.
+    private var vram: [UInt16]?
+    /// Whether it gives its VRAM only once, then none, as a console stopped since.
+    private let givesVRAMOnce: Bool
 
-    /// A session doing what `snapshot` says.
-    init(_ snapshot: ConsoleSessionSnapshot) {
+    /// A session doing what `snapshot` says, giving `vram` — once only while `givesVRAMOnce`.
+    init(_ snapshot: ConsoleSessionSnapshot, vram: [UInt16]? = nil, givesVRAMOnce: Bool = false) {
         current = snapshot
+        self.vram = vram
+        self.givesVRAMOnce = givesVRAMOnce
     }
 
     func pause() {}
@@ -30,8 +36,11 @@ actor PreviewToolsSession: ConsoleSessionControls {
         return stream
     }
 
-    /// No console, so no VRAM: drawing it is 5g's VRAM tab.
-    func vramSnapshot() -> [UInt16]? { nil }
+    /// The VRAM built in code it was given, if any.
+    func vramSnapshot() -> [UInt16]? {
+        defer { if givesVRAMOnce { vram = nil } }
+        return vram
+    }
 }
 
 /// The Tools pane's view-models for previews, one per visible state, over the design's own figures
@@ -84,6 +93,38 @@ enum PreviewTools {
         tools.show(ConsoleSessionSnapshot(state: .running, frame: 60, framesPerSecond: 60, instructions: 1_698_623, debugSnapshot: debug(tty: tty)))
         tools.show(ConsoleSessionSnapshot(state: .running, frame: 61, framesPerSecond: 60, instructions: 1_698_623 + 2_266_667, debugSnapshot: debug(tty: tty)))
         tools.show(last)
+        return tools
+    }
+
+    // MARK: VRAM
+
+    /// A VRAM built in code, 1024 × 512 15-bit halfwords: red rising across, green down, blue in diagonal
+    /// bands, and a white frame at the 320 × 240 display area's edge, so each pixel and the three-quarter
+    /// scale show. Never a game's.
+    nonisolated static let vramPattern: [UInt16] = (0..<VRAMViewModel.height).flatMap { y in
+        (0..<VRAMViewModel.width).map { x -> UInt16 in
+            if (x == 0 || x == 319) && y < 240 || (y == 0 || y == 239) && x < 320 { return 0x7FFF }
+            let red = UInt16((x >> 5) & 31), green = UInt16((y >> 4) & 31), blue = UInt16(((x + y) >> 6) & 31)
+            return red | green << 5 | blue << 10
+        }
+    }
+
+    /// The VRAM tab showing `vramPattern`; held from before the console stopped while `held`, and before
+    /// anything has run while `nothingRun`. It reads what it shows as the tab does, from a preview session.
+    static func vram(held: Bool = false, nothingRun: Bool = false) -> VRAMViewModel {
+        let session = PreviewToolsSession(ConsoleSessionSnapshot(), vram: nothingRun ? nil : vramPattern, givesVRAMOnce: held)
+        let vram = VRAMViewModel(session: session)
+        Task { @MainActor in
+            await vram.refresh()
+            if held { await vram.refresh() }
+        }
+        return vram
+    }
+
+    /// The pane on its VRAM tab, showing `vramPattern`.
+    static func vramPane() -> ToolsViewModel {
+        let tools = ToolsViewModel(session: PreviewToolsSession(ConsoleSessionSnapshot(), vram: vramPattern), recorder: recorder())
+        tools.show(.vram)
         return tools
     }
 

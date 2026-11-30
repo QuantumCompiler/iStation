@@ -32,11 +32,11 @@ import Testing
 
     // MARK: Tabs
 
-    @Test("The tabs are Console, TTY, Trace and Compare, in the design's order, Console first")
+    @Test("The tabs are Console, TTY, Trace, Compare and VRAM, in the design's order, Console first")
     func theTabs() {
         let tools = tools()
-        #expect(ToolsViewModel.Tab.allCases == [.console, .tty, .trace, .compare])
-        #expect(ToolsViewModel.Tab.allCases.map(\.name) == ["Console", "TTY", "Trace", "Compare"])
+        #expect(ToolsViewModel.Tab.allCases == [.console, .tty, .trace, .compare, .vram])
+        #expect(ToolsViewModel.Tab.allCases.map(\.name) == ["Console", "TTY", "Trace", "Compare", "VRAM"])
         #expect(tools.tab == .console)
         tools.show(.compare)
         #expect(tools.tab == .compare)

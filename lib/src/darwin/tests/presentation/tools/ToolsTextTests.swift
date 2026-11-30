@@ -41,6 +41,9 @@ import Testing
             ">\(ToolsText.left)</span>", ">\(ToolsText.right)</span>", ">\(ToolsText.compare)</button>",
             "title: '\(ToolsText.chooseLeft)'", "title: '\(ToolsText.chooseRight)'", "note: '\(ToolsText.traceFiles)', ok: '\(ToolsText.chooseConfirmation)'",
             "headline: '\(ToolsText.differAtFirst)'",
+            // The VRAM tab (5g), after the four.
+            "tabs.push(['vram', 'VRAM'])", #"aria-label="\#(ToolsText.vramLabel)""#,
+            ">\(ToolsText.vramPlaceholder)<", ">Shown at three quarters size. ",
         ]
         for word in words {
             #expect(design.contains(word), "html/main.html doesn't say \(word)")
@@ -68,6 +71,11 @@ import Testing
         #expect(ToolsText.identical == "They’re identical")
         #expect(ToolsText.agreeToTheShortersEnd == "They agree until the shorter one ends")
         #expect(ToolsText.couldntCompare == "They couldn’t be compared")
+        // VRAM's caption says what it is, as the design's now does: the pane shows only while no run
+        // plays, so VRAM is read when a run pauses, never after each frame.
+        #expect(ToolsText.vramCaption == "Shown at three quarters size. The console’s VRAM as it last held it, read whenever a run pauses.")
+        // VRAM held from before the console stopped, which the design's still board doesn't draw.
+        #expect(ToolsText.vramHeld == "The console has stopped since: this is its VRAM as it last read.")
     }
 }
 #endif

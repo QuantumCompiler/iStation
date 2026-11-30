@@ -7,8 +7,8 @@ import PresentationStyles
 import SwiftUI
 
 /// The personal build's Tools pane, as the design's `Mac-ToolsConsole`, `Mac-ToolsTty`,
-/// `Mac-ToolsTraceRunning`, `Mac-ToolsTraceDone` and `Mac-ToolsCompare` draw it: the tabs across the
-/// pane's top — Console, TTY, Trace, Compare — over the tab chosen, scrolling when it is taller than the
+/// `Mac-ToolsTraceRunning`, `Mac-ToolsTraceDone`, `Mac-ToolsCompare` and `Mac-ToolsVram` draw it: the tabs
+/// across the pane's top — Console, TTY, Trace, Compare, VRAM — over the tab chosen, scrolling when it is taller than the
 /// pane. While it shows, it follows the player's session (`ToolsViewModel.follow()`), and a recording's
 /// job sheet shows over it. The library mounts it as its Tools place; the window's title is the place's.
 public struct ToolsView: View {
@@ -28,6 +28,7 @@ public struct ToolsView: View {
                 case .tty: ToolsTTYView(tools: tools)
                 case .trace: TraceRecorderView(recorder: tools.recorder)
                 case .compare: TraceCompareView(compare: tools.compare)
+                case .vram: ToolsVRAMView(vram: tools.vram)
                 }
             }
             .textStyle(.body)
@@ -50,6 +51,11 @@ public struct ToolsView: View {
 #if DEBUG
 #Preview("Console") {
     ToolsView(tools: PreviewTools.tools())
+        .frame(width: Metrics.layout.windowWidth - Metrics.layout.sidebar, height: Metrics.layout.windowHeight - Metrics.layout.toolbar)
+}
+
+#Preview("VRAM") {
+    ToolsView(tools: PreviewTools.vramPane())
         .frame(width: Metrics.layout.windowWidth - Metrics.layout.sidebar, height: Metrics.layout.windowHeight - Metrics.layout.toolbar)
 }
 

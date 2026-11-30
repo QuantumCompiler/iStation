@@ -63,8 +63,10 @@ import Testing
     @Test("Today's shortcuts are on, and each to come is off until the item that brings it lands")
     func theOnesToComeAreOff() {
         let off = Shortcut.all.filter { !$0.isOn }
-        #expect(Set(off.map(\.id)) == ["ps1", "ps2", "memoryCards", "saveState", "loadState", "saveScreenshot"])
-        #expect(Set(off.map(\.item)) == ["5g", "5h", "5k", "5l"])
+        #expect(Set(off.map(\.id)) == ["ps1", "ps2", "memoryCards", "saveState", "loadState"])
+        #expect(Set(off.map(\.item)) == ["5h", "5k", "5l"])
+        // 5g turned Save Screenshot on, with the picture on screen.
+        #expect(Shortcut.saveScreenshot.isOn && Shortcut.saveScreenshot.item == "5g")
         // The personal build's own, which 5f turned on: Tools, the debug drawer and recording a trace.
         #expect(Set(Shortcut.all.filter(\.isPersonal).map(\.id)) == ["tools", "debugDrawer", "recordTrace"])
         #expect(Shortcut.all.filter(\.isPersonal).allSatisfy { $0.isOn && $0.item == "5f" && $0.menu == .tools })

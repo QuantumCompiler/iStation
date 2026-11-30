@@ -25,6 +25,15 @@ import Testing
             ">\(SettingsText.previewState)</span>", ">\(SettingsText.previewName)</span>", ">\(SettingsText.previewSerial)</span>",
             ">\(SettingsText.play)</button>",
         ] + TextSize.allCases.map { "opt('\($0.name)', s.textSize === '\($0.token)'" }
+        // The Video tab (5g): its name and symbol, its rows and its choices, in the design's controls.
+        words += [
+            "['video', '\(SettingsText.video)', 'display']",
+            "<span>\(SettingsText.scale)</span>", "<span>\(SettingsText.shape)</span>",
+            ">\(SettingsText.smoothPicture)</label>", ">\(SettingsText.showFrameCounter)</label>",
+            "<span>\(SettingsText.renderer)</span>", #"<span class="muted" data-contract="C24">\#(SettingsText.software)</span>"#,
+            "opt('\(PictureScale.fit.name)', s.prefs.scale === 'fit'", "opt('\(PictureScale.wholeMultiples.name)', s.prefs.scale === 'integer'",
+            "opt('\(PictureShape.television.name)', s.prefs.aspect === '4:3'", "opt('\(PictureShape.squarePixels.name)', s.prefs.aspect === 'square'",
+        ]
         // The theme's choices are 5a's names, every one of them in the design's control.
         words += Theme.allCases.map { "opt('\($0.name)', s.themeChoice === " }
         #if PERSONAL_BUILD
@@ -41,6 +50,14 @@ import Testing
         for word in words {
             #expect(design.contains(word), "html/main.html doesn't say \(word)")
         }
+    }
+
+    @Test func theVideoOptionsDefaultAsTheDesignHasThem() throws {
+        let design = try String(contentsOf: Self.prototype, encoding: .utf8)
+        #expect(design.contains("prefs: { scale: 'fit', aspect: '4:3', smoothing: false, hudFrames: true,"))
+        let settings = SettingsViewModel(store: InMemorySettingsStore())
+        #expect(settings.pictureScale == .fit && settings.pictureShape == .television)
+        #expect(!settings.smoothsPicture && settings.showsFrameCounter)
     }
 
     @Test func thePersonalOptionsDefaultAsTheDesignHasThem() throws {

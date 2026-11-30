@@ -7,8 +7,8 @@ import SwiftUI
 
 /// The console's picture, drawn by Metal: an `MTKView` that draws once for each new picture — the latest
 /// one, never a queue of them — nearest-neighbour, or bilinear while `smoothing` is on. It fills the
-/// frame it is given, the picture stretched to it: placing and scaling it as the Video settings say is
-/// 5g's, over `PictureGeometry`. With no picture, or with no Metal device to draw with, it draws nothing,
+/// frame it is given, the picture stretched to it: the player places and sizes it as Settings › Video
+/// says (`PictureLayout`). With no picture, or with no Metal device to draw with, it draws nothing,
 /// and whatever is behind it shows.
 public struct FrameView: View {
     private let picture: FramePicture?

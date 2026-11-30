@@ -76,15 +76,23 @@ struct iStationApp: App {
         let checkSession = ConsoleSession()
         // One library.json, kept by the BIOS screens and the library alike.
         let store = LibraryStore(url: Self.libraryURL)
+        // Settings › Video reaches the player through the app, read as the screen draws: the player
+        // imports no Settings, and a change draws the picture again at once.
+        let video: @MainActor () -> PlayerVideo = {
+            PlayerVideo(
+                scale: settings.pictureScale, shape: settings.pictureShape,
+                smoothing: settings.smoothsPicture, showsFrameCounter: settings.showsFrameCounter
+            )
+        }
         #if PERSONAL_BUILD
         // Settings › Personal reaches the player and the session's power-on through the app: a run opens
         // with the debug drawer, and keeps the BIOS's putchar output, as its options say at the time.
-        let player = PlayerViewModel(session: session) { settings.showsDebugDrawer }
+        let player = PlayerViewModel(session: session, video: video, screenshots: Self.screenshotsFolder, opensDebugDrawer: { settings.showsDebugDrawer })
         let starter: any ConsoleSessionPowerControls = PutcharPowerOn(session: session) { settings.keepsBIOSPutchar }
         // A recording's job sheet covers the library as its own sheets do.
         let isRecording: @MainActor () -> Bool = { recorder.isShowingJob }
         #else
-        let player = PlayerViewModel(session: session)
+        let player = PlayerViewModel(session: session, video: video, screenshots: Self.screenshotsFolder)
         let starter: any ConsoleSessionPowerControls = session
         let isRecording: @MainActor () -> Bool = { false }
         #endif
@@ -211,6 +219,14 @@ struct iStationApp: App {
         dataFolder.appendingPathComponent("library.json")
     }
 
+    /// Save Screenshot's folder, `Screenshots`, in this build's own data folder beside `library.json` (and
+    /// the personal build's `Traces`): inside the App Store build's container, whose entitlements gain
+    /// nothing for it, and in the personal build's `local.istation.macos.personal`. The player makes it
+    /// with the first screenshot.
+    static var screenshotsFolder: URL {
+        dataFolder.appendingPathComponent("Screenshots", isDirectory: true)
+    }
+
     /// The person's own home folder, so the BIOS pane and the library write the folders in it from "~" —
     /// the account's, not the App Store build's container, which the sandbox reports as home.
     static var homeFolder: String? {
@@ -250,6 +266,9 @@ struct MainWindow: View {
                         ConsoleValuesGrid(personalTools.special, columns: 2, style: .caption)
                             .task { await personalTools.follow() }
                     }
+                    // The VRAM tab reads VRAM each time a run pauses — Stop asks first, pausing — for the
+                    // pane, which shows only once the run has stopped and its console, VRAM and all, gone.
+                    .task { await personalTools.vram.follow() }
                     #endif
             } else if pane.hasBIOS {
                 LibraryView(viewModel: library) {

@@ -1840,3 +1840,75 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
 - 2026-11-21: each screen's gaps get interface items, track 6 (the user's call).
 - 2026-11-22: the core hands raw 15- or 24-bit rows, converted in Metal's shader; one picture per vertical blank, replaced in place, never queued; the split before anyone builds (the defaults, confirmed by the user).
 - 2026-11-29: 6b's split into 8a, 8b and this one (the user's call); the display area cut as psx-spx describes it (the default, confirmed by the user).
+
+## Milestone AD — The picture on screen
+
+**Goal.** Item 5g (2026-11-29), the last of v0.1.0's table: the design shows the console's picture. It covers the macOS player drawing it at the Video settings' scale and shape, Settings › Video, Save Screenshot (⇧⌘S) into the app's own folder, and the personal build's VRAM tab. 6b put the picture in the player's view-model, and here it reaches the screen.
+
+**Built** (5g, 2026-11-29):
+- **`styles`**:
+  - `RGBAConversion`: raw 15- or 24-bit rows to RGBA8, and an image of them. 15-bit fields widen as `(c << 3) | (c >> 2)`, the shader's rule. The player's screenshots, the VRAM tab and 5l's thumbnails share it (ADR 0023's bar).
+  - `PictureScale` (`.fit`, `.wholeMultiples`) and `PictureShape` (`.television`, `.squarePixels`).
+  - `Toast`, announced to VoiceOver whenever its text changes.
+  - ⇧⌘S turned on in the shortcut list.
+- **`settings`**: the Video tab, the window's first (`SettingsTab.video`, now its default). It holds scale, shape, smoothing and the HUD's frame counter, with the renderer as the text "Software". The keys `pictureScale` (fit), `pictureShape` (television), `smoothing` (off) and `frameCounter` (on) are kept through the injected store, an unknown value read as its default.
+- **`player`**:
+  - `PictureLayout`: the prototype's arithmetic — 24 points off each side, 96 off the height, the middle raised 30 — fit or the largest whole multiple of the lines with the shape setting the width, fitted when not even 1× fits, its origin on whole points.
+  - `PlayerVideo`, the settings the app hands in, which the player follows at once.
+  - `FrameView` drawn in place of "No picture yet" once a picture arrives, and the HUD's frame counter per its setting.
+  - `saveScreenshot()`, which writes the latest picture as a PNG named `<run name> yyyy-MM-dd at HH.mm.ss.png` (" 2" and on within one second), off the main actor, into the Screenshots folder the app hands in. Then a toast says where, with Show in Finder, for five seconds.
+- **`tools`** (personal builds only): the VRAM tab, `VRAMViewModel` and `ToolsVRAMView`, both in `personalOnlySymbols` with a planted violation. It reads `ConsoleSessionControls.vramSnapshot()` on show, on pause and once a second, converts off the main actor, and draws at 768 × 384. It keeps what it last read once a run stops, saying so, and lets go of an earlier run's VRAM when a new one starts.
+- **The macOS app**: `Screenshots` resolved beside `Traces` — the container in the App Store build, `local.istation.macos.personal` in the personal one — made on first use and handed to the player. The App Store entitlements are unchanged.
+- **The design**:
+  - `main.html`'s toast gains Show in Finder, and the toolbar offers Save Screenshot for any run, the BIOS alone too.
+  - The toast lasts 50 ticks.
+  - The VRAM caption says "The console's VRAM as it last held it, read whenever a run pauses."
+  - Processes' Screenshots row says it is shown in the Finder from the toast, with no Pictures entitlement.
+  - The Contract board's C21–C23 and C45 read "ready", with an evidence line and the evidence board's frame grown in `canvas.json`.
+- **Docs**: the Codebase Map's rows, the Presentation card, and DEVELOPER.md (`styles`, `settings`, `player`, `tools`, the apps, the tree and the tests); also 6b's Presentation-card line, which missed 6b's commit.
+
+**Trade-offs.**
+- **The live check in the player hasn't run.** The screen was locked when the agent came to it, and macOS refuses clicks and menu choices while it is. It is prepared for the user (below).
+- **The VRAM tab shows VRAM as a run last left it**, since the Tools pane shows only while no run plays. A live view during play would need the pane beside the player.
+- **The iOS player keeps the Video defaults** until its Settings screen (5n).
+
+**Verified** (5g, 2026-11-29, an M3 Max):
+- **The full run**: `lib/scripts/cicd.sh --test` passed on the squashed change in the main checkout: the strict build, then 976 tests in 18 runs, up from 925 (`ArchitectureTests` 48). Both apps' personal builds succeeded, macOS and iOS (`build.sh personal … --unsigned`). `node tools/check.mjs` passed: 74 boards, 54 contract rows, 29 shortcuts.
+- **The tests**:
+  - the layout at every scale and shape, at 1280 × 800 and 800 × 560 with 320 × 240 and 640 × 480 pictures, and in full screen, an odd screen and the widths where the shapes differ, all worked by hand;
+  - the Video settings' defaults, round trip and unknown values;
+  - the converter's exact values;
+  - nine screenshot tests over a `Sandbox`: the PNG's pixels, two anchored by hand; the name; the suffix; nothing without a picture; a failure's message;
+  - nine VRAM-tab tests over a fake session.
+- **The live check, prepared and not run**:
+  - a homebrew PS-EXE built in code (4,096 bytes, `5g-picture.exe`): a dark blue fill, four coloured rectangles, a white bar and an RGB Gouraud triangle, every frame. On `istation-run` with the user's BIOS (524,288 bytes, SHA-256 `71af94d1e47a68c1…`) it started and drew exactly that scene in VRAM over 600 frames;
+  - the personal app built;
+  - a throwaway home whose `library.json` keeps that BIOS and the EXE by bookmark, written by the library's own code;
+  - a launch script.
+  The app opened on the library under the throwaway home, then the locked screen stopped the run before Play. Its defaults domain, `local.istation.macos.personal`, which didn't exist before, was removed afterwards. The files are in the session's scratchpad (`5g-live/`).
+- **Review.** An independent review found nothing Critical. Its Important finding was stale docs: DEVELOPER.md's `settings` and `player` paragraphs, and the Presentation card's Modules line. All three are now current. Its Minor findings are closed:
+  - the first tab;
+  - the VRAM tab's 60-a-second refresh, now once a second, and its caption;
+  - an earlier run's VRAM shown as this one's;
+  - the image built on the main actor;
+  - half-point origins;
+  - a second toast unannounced;
+  - a test's title;
+  - a screenshot test anchored only by the converter.
+
+**Rulings** (5g, 2026-11-29, the implementers', for veto):
+- **The picture**:
+  - Where 1× doesn't fit (640 × 480 in 800 × 560), the picture is fitted rather than overflowing; the prototype keeps 1×.
+  - The board's border and caption are stand-ins: the real picture draws with no border, on the picture background, with the design's VoiceOver label.
+- **Settings**: the tabs go Video, Appearance, Personal, as the design orders them, and Video opens first.
+- **Screenshots**:
+  - Save Screenshot is offered for any run, the BIOS alone too, and the design's toolbar now matches.
+  - Two in one second get " 2", " 3"; the toast stays five seconds, the design's three too short to reach its button; a failure says "The screenshot couldn’t be saved. Check there’s room on the Mac, then try again." with no button.
+- **The VRAM tab**: it reads on pause and once a second, and keeps its last read after a stop, with a caption saying so.
+- **The design**: the Today boards are left as they were.
+
+**Decisions consumed** (5g):
+- 2026-11-21: each screen's gaps get interface items, and the screens are gated on them (the user's call).
+- 2026-11-22: screenshots stay in the app's own Screenshots folder with a toast and Show in Finder; no Pictures entitlement (the user's call).
+- 2026-11-22: the Video defaults are fit, TV shape and smoothing off; the renderer shows as "Software" until 6j (the defaults, confirmed by the user).
+- 2026-11-29: the live check runs the personal build with one of the user's BIOS images, by path, under a throwaway home (the user's call).

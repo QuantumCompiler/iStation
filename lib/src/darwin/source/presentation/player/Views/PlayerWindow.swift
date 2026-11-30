@@ -33,7 +33,7 @@ extension View {
 }
 
 /// The Game menu: what the app puts first (the library's Play, ↩), then Pause or Resume (⌘P), Reset…
-/// (⌘R) and Stop… (⌘.); and in the View menu, where the design's menus and the system put it, Enter or
+/// (⌘R), Save Screenshot (⇧⌘S) and Stop… (⌘.); and in the View menu, where the design's menus and the system put it, Enter or
 /// Exit Full Screen (⌃⌘F). Each is enabled only when it applies and the player holds the window, and
 /// takes its key from the design's shortcut list (`Shortcut`). The app keeps AppKit from adding its own
 /// Enter Full Screen, so one item holds ⌃⌘F.
@@ -63,6 +63,10 @@ public struct PlayerCommands<Leading: View>: Commands {
             Button("Reset…") { viewModel.askToReset() }
                 .shortcut(.reset)
                 .disabled(!isActive() || !viewModel.canReset)
+            // Where the design's Game menu has it, after Save State… and Load State…, which 5l brings.
+            Button("Save Screenshot") { viewModel.saveScreenshot() }
+                .shortcut(.saveScreenshot)
+                .disabled(!isActive() || !viewModel.canSaveScreenshot)
             Divider()
             Button("Stop…") { viewModel.askToStop() }
                 .shortcut(.stopPlaying)
@@ -132,8 +136,8 @@ private struct PlayerSubtitle: ViewModifier {
 }
 
 /// The toolbar as the design draws it in the player: Stop and go back to the library at the leading edge,
-/// then Pause or Resume and Reset, and after the design's separator — in a personal build the Debug drawer
-/// (⌥⌘D), then — Full screen, at the trailing edge, each naming its shortcut in its help.
+/// then Pause or Resume and Reset; after the design's separator Save Screenshot (⇧⌘S); and after the
+/// next — in a personal build the Debug drawer (⌥⌘D), then — Full screen, at the trailing edge, each naming its shortcut in its help.
 private struct PlayerToolbar: ToolbarContent {
     let viewModel: PlayerViewModel
 
@@ -156,6 +160,17 @@ private struct PlayerToolbar: ToolbarContent {
             }
             .help(Shortcut.reset.help("Reset"))
             .disabled(!viewModel.canReset)
+        }
+        // The design's separator, then Save Screenshot — after Save State and Load State, which 5l
+        // brings — while the app offers it: a group of its own, the gap between two groups the separator.
+        if viewModel.offersScreenshots {
+            ToolbarItem(placement: .primaryAction) {
+                Button { viewModel.saveScreenshot() } label: {
+                    Label("Save Screenshot", systemImage: Symbols.screenshot)
+                }
+                .help(Shortcut.saveScreenshot.help("Save Screenshot"))
+                .disabled(!viewModel.canSaveScreenshot)
+            }
         }
         // A group of its own: macOS toolbars have no separator item, so the design's separator before
         // Full screen — and in a personal build the Debug drawer before it — is the gap between two groups.
@@ -246,6 +261,14 @@ private struct PlayerInWindow: View {
 
 #Preview("Window, running a PS-EXE") {
     PlayerInWindow(viewModel: PreviewPlayer.running(PreviewPlayer.program))
+}
+
+#Preview("Window, the picture, Save Screenshot") {
+    PlayerInWindow(viewModel: PreviewPlayer.picture())
+}
+
+#Preview("Window, a screenshot saved") {
+    PlayerInWindow(viewModel: PreviewPlayer.screenshotSaved())
 }
 
 #Preview("Window, paused") {

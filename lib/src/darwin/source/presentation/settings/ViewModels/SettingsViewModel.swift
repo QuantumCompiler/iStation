@@ -5,12 +5,13 @@ import Foundation
 import Observation
 import PresentationStyles
 
-/// The Settings window, at the design's Today level: the theme and the text size on the Appearance tab,
-/// and in personal builds the Personal tab's options, kept in the store it is given and remembered with
+/// The Settings window: the picture's scale, shape and smoothing and the HUD's frame counter on the Video
+/// tab, the theme and the text size on the Appearance tab, and in personal builds the Personal tab's options, kept in the store it is given and remembered with
 /// the last tab shown. Every setting has a default, and a stored value that is missing or that this
 /// version doesn't know reads as it, so an older install keeps loading. The app reads `theme` and
 /// `textSize` to restyle itself: it is told of each new theme through `onThemeChange`, and draws its
-/// windows at `textSize` (`appliesSettings(_:)`).
+/// windows at `textSize` (`appliesSettings(_:)`); it hands the Video tab's four to the player, which
+/// reads them as it draws, so a change shows at once.
 @MainActor
 @Observable
 public final class SettingsViewModel {
@@ -20,6 +21,16 @@ public final class SettingsViewModel {
     public private(set) var textSize: TextSize
     /// The tab the window shows, and opens on next time.
     public private(set) var tab: SettingsTab
+    /// How the player scales the picture: Fit the window unless the person chose Whole multiples.
+    public private(set) var pictureScale: PictureScale
+    /// The shape the player draws the picture in: TV shape (4:3) unless the person chose Square pixels.
+    public private(set) var pictureShape: PictureShape
+    /// Whether the player smooths the picture, bilinear rather than nearest-neighbour: off unless the
+    /// person turned it on.
+    public private(set) var smoothsPicture: Bool
+    /// Whether the player's HUD shows the frame counter while playing: on unless the person turned it
+    /// off, as the design has it.
+    public private(set) var showsFrameCounter: Bool
     #if PERSONAL_BUILD
     /// Whether the player shows the debug drawer while a run plays (personal builds only; the drawer is
     /// 5f's). On unless the person turned it off, as the design has it.
@@ -58,6 +69,10 @@ public final class SettingsViewModel {
         theme = store.string(forKey: Key.theme).flatMap(Theme.init(rawValue:)) ?? .default
         textSize = store.string(forKey: Key.textSize).flatMap(TextSize.init(rawValue:)) ?? .default
         tab = store.string(forKey: Key.tab).flatMap(SettingsTab.init(rawValue:)) ?? .default
+        pictureScale = store.string(forKey: Key.pictureScale).flatMap(PictureScale.init(rawValue:)) ?? .default
+        pictureShape = store.string(forKey: Key.pictureShape).flatMap(PictureShape.init(rawValue:)) ?? .default
+        smoothsPicture = store.bool(forKey: Key.smoothing) ?? false
+        showsFrameCounter = store.bool(forKey: Key.frameCounter) ?? true
         #if PERSONAL_BUILD
         showsDebugDrawer = store.bool(forKey: Key.debugDrawer) ?? true
         keepsBIOSPutchar = store.bool(forKey: Key.keepBIOSPutchar) ?? true
@@ -93,6 +108,10 @@ public final class SettingsViewModel {
     public var themes: [Theme] { Theme.allCases }
     /// The text size's choices, smallest first.
     public var textSizes: [TextSize] { TextSize.allCases }
+    /// The scale's choices, Fit the window first.
+    public var pictureScales: [PictureScale] { PictureScale.allCases }
+    /// The shape's choices, TV shape (4:3) first.
+    public var pictureShapes: [PictureShape] { PictureShape.allCases }
 
     // MARK: Intents
 
@@ -108,6 +127,30 @@ public final class SettingsViewModel {
     public func choose(_ textSize: TextSize) {
         store.set(textSize.rawValue, forKey: Key.textSize)
         self.textSize = textSize
+    }
+
+    /// Chooses how the player scales the picture, and keeps it.
+    public func choose(_ scale: PictureScale) {
+        store.set(scale.rawValue, forKey: Key.pictureScale)
+        pictureScale = scale
+    }
+
+    /// Chooses the picture's shape, and keeps it.
+    public func choose(_ shape: PictureShape) {
+        store.set(shape.rawValue, forKey: Key.pictureShape)
+        pictureShape = shape
+    }
+
+    /// Turns smoothing the picture on or off, and keeps it.
+    public func smoothPicture(_ smooths: Bool) {
+        store.set(smooths, forKey: Key.smoothing)
+        smoothsPicture = smooths
+    }
+
+    /// Turns the HUD's frame counter on or off, and keeps it.
+    public func showFrameCounter(_ shows: Bool) {
+        store.set(shows, forKey: Key.frameCounter)
+        showsFrameCounter = shows
     }
 
     /// Shows `tab`, and remembers it for next time.
@@ -188,6 +231,14 @@ public final class SettingsViewModel {
         static let textSize = "textSize"
         /// The last tab shown: `SettingsTab`'s raw value.
         static let tab = "settingsTab"
+        /// The picture's scale: `PictureScale`'s raw value.
+        static let pictureScale = "pictureScale"
+        /// The picture's shape: `PictureShape`'s raw value.
+        static let pictureShape = "pictureShape"
+        /// Smoothing the picture, a flag.
+        static let smoothing = "smoothing"
+        /// The HUD's frame counter, a flag.
+        static let frameCounter = "frameCounter"
         #if PERSONAL_BUILD
         /// The debug drawer's option, a flag.
         static let debugDrawer = "debugDrawer"

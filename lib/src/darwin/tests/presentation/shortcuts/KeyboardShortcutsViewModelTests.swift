@@ -39,7 +39,7 @@ import Testing
                 "Show or hide the sidebar", "Show or hide game info", "Play the selected game", "Move the selection",
                 "Remove from Library…",
             ],
-            "Playing": ["Pause or resume", "Reset…", "Full screen"] + personal("Debug drawer (personal build)") + ["Stop playing…"],
+            "Playing": ["Pause or resume", "Reset…", "Save Screenshot", "Full screen"] + personal("Debug drawer (personal build)") + ["Stop playing…"],
             "Windows": ["Settings", "Acknowledgements", "Keyboard Shortcuts", "Close a window, sheet or alert"],
             "Jobs and tools": ["Stop the running job"] + personal("Record a trace (personal build)"),
         ])

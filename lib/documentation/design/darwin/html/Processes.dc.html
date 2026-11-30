@@ -97,7 +97,7 @@ var WRITES = [
   ['Bookmarks', 'inside library.json and settings, one per BIOS and game', 'Read-only, security-scoped, or plain where the sandbox refuses that (C11). One that still finds its file somewhere else is made again quietly; one that finds nothing flags its game File missing, with Locate….'],
   ['Memory cards', '…/Application Support/iStation/Memory Cards/<name>.mcr', '131,072 bytes each. Move to Trash, never an outright delete.'],
   ['Save states', '…/Application Support/iStation/Save States/<serial>/slot-<n>.state', 'Each carries its format version (ADR 0026 §5).'],
-  ['Screenshots', '…/Application Support/iStation/Screenshots/', 'Shown in the Finder from the app. Pictures would need a new entitlement.'],
+  ['Screenshots', '…/Application Support/local.istation.macos/Screenshots/<name> <yyyy-MM-dd> at <HH.mm.ss>.png, in the container; the personal build’s in ~/Library/Application Support/local.istation.macos.personal/Screenshots', 'A PNG of the picture at its own size, the folder made with the first. Shown in the Finder from the toast’s Show in Finder. It stays in the app’s own folder: no Pictures entitlement, and the App Store build’s entitlements gain nothing for it.'],
   ['Settings', 'UserDefaults', 'Appearance, video, audio, ports, the card policy.'],
   ['Traces (personal build)', '~/Library/Application Support/local.istation.macos.personal/Traces, or the folder you choose', 'Shown in the Finder from Settings › Personal. Never in an App Store build.']
 ];

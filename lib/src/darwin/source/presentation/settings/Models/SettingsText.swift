@@ -2,13 +2,31 @@
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
 /// The words the Settings window says, as the design's `html/main.html` has them (boards
-/// `Mac-SettingsAppearance` and `Mac-SettingsPersonal`). The theme's and the text size's choices are
-/// named by `styles`' `Theme.name` and `TextSize.name`.
+/// `Mac-SettingsVideo`, `Mac-SettingsAppearance` and `Mac-SettingsPersonal`). The theme's and the text
+/// size's choices, and Video's scale and shape, are named by `styles`' `Theme.name`, `TextSize.name`,
+/// `PictureScale.name` and `PictureShape.name`.
 enum SettingsText {
     // MARK: The tabs
 
+    /// The Video tab's name.
+    static let video = "Video"
     /// The Appearance tab's name.
     static let appearance = "Appearance"
+
+    // MARK: Video
+
+    /// The scale row's name.
+    static let scale = "Scale"
+    /// The shape row's name.
+    static let shape = "Shape"
+    /// The smoothing option.
+    static let smoothPicture = "Smooth the picture"
+    /// The HUD's frame counter's option.
+    static let showFrameCounter = "Show the frame counter while playing"
+    /// The renderer row's name.
+    static let renderer = "Renderer"
+    /// The one renderer there is until 6j gives a choice, written as plain text.
+    static let software = "Software"
 
     // MARK: Appearance
 

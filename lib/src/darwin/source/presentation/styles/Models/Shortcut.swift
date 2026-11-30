@@ -253,7 +253,7 @@ extension Shortcut {
     /// Load State… (⌘L), the Game menu's, with save states.
     public static let loadState = Shortcut("loadState", .playing, "Load State…", .character("l"), .command, .menuItem(.game), item: "5l", isOn: false)
     /// Save Screenshot (⇧⌘S), the Game menu's, with the picture on screen.
-    public static let saveScreenshot = Shortcut("saveScreenshot", .playing, "Save Screenshot", .character("s"), [.shift, .command], .menuItem(.game), item: "5g", isOn: false)
+    public static let saveScreenshot = Shortcut("saveScreenshot", .playing, "Save Screenshot", .character("s"), [.shift, .command], .menuItem(.game), item: "5g", isOn: true)
     /// Enter or Exit Full Screen (⌃⌘F), the View menu's, where the system puts its own.
     public static let fullScreen = Shortcut("fullScreen", .playing, "Full screen", .character("f"), [.control, .command], .menuItem(.view), item: "5b", isOn: true)
     /// The debug drawer (⌥⌘D), the Tools menu's, in personal builds.

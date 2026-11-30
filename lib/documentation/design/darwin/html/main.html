@@ -340,7 +340,7 @@ body{margin:0}
                 <div style="width:768px;height:384px;max-width:100%;border:1px solid var(--line);background:var(--bg-picture);display:flex;align-items:center;justify-content:center" role="img" aria-label="VRAM, 1024 by 512 pixels, 16-bit">
                   <span class="mono cap" style="color:var(--fg-on-screen-muted)">VRAM · 1024 × 512 · 16-bit</span>
                 </div>
-                <p class="cap muted">Shown at three quarters size. Drawn from the console’s VRAM after each frame.</p>
+                <p class="cap muted">Shown at three quarters size. The console’s VRAM as it last held it, read whenever a run pauses.</p>
               </div>
             </sc-if>
           </div>
@@ -741,7 +741,12 @@ body{margin:0}
 </sc-if>
 
 <sc-if value="{{ toast.on }}" hint-placeholder-val="{{ false }}">
-  <div role="status" style="position:absolute;left:50%;bottom:24px;transform:translateX(-50%);max-width:80%;padding:8px 14px;border-radius:var(--radius-pill);background:var(--bg-raised);color:var(--fg);border:1px solid var(--line);box-shadow:0 6px 20px var(--shadow)">{{ toast.text }}</div>
+  <div role="status" data-contract="{{ toast.contract }}" style="position:absolute;left:50%;bottom:24px;transform:translateX(-50%);max-width:80%;display:flex;gap:12px;align-items:center;padding:8px 14px;border-radius:var(--radius-pill);background:var(--bg-raised);color:var(--fg);border:1px solid var(--line);box-shadow:0 6px 20px var(--shadow)">
+    <span>{{ toast.text }}</span>
+    <sc-if value="{{ toast.finder }}" hint-placeholder-val="{{ false }}">
+      <button class="btn" onClick="{{ act.finder }}">Show in Finder</button>
+    </sc-if>
+  </div>
 </sc-if>
 
 </div>
@@ -1189,7 +1194,7 @@ function reduce(s0, a) {
       if (s.states.mode === 'save') { if (slot.saved) s.dialog = { kind: 'overwrite', slot: slot.n }; else return saveInto(s, slot.n); }
       else { if (!slot.saved) break; if (slot.format !== 2) s.dialog = { kind: 'version', slot: slot.n }; else s.dialog = { kind: 'load', slot: slot.n }; }
       break;
-    case 'screenshot': s.toast = { text: 'Saved “Harbor Lights (USA) 2026-11-21 at 09.41.12.png” to iStation’s Screenshots folder.', until: s.t + 30 }; break;
+    case 'screenshot': s.toast = { text: 'Saved “Harbor Lights (USA) 2026-11-21 at 09.41.12.png” to iStation’s Screenshots folder.', finder: true, until: s.t + 50 }; break;
     case 'toast': s.toast = { text: a.text, until: s.t + 30 }; break;
     case 'openWin': s.win = a.win; if (a.tab) s.settingsTab = a.tab; break;
     case 'closeWin': s.win = ''; break;
@@ -1410,7 +1415,10 @@ function view(s, d, refs) {
     M.title = pg ? pg.name : 'BIOS'; M.subtitle = statusLine(s);
     M.toolsLeft = [tb('Stop and go back to the library', 'chevronLeft', '⌘.', { type: 'ask', kind: 'stop' }, { contract: 'C50' })];
     M.toolsRight = [tb(player.status === 'running' ? 'Pause' : 'Resume', player.status === 'running' ? 'pause' : 'play', '⌘P', { type: 'togglePause' }, { contract: 'C07' }), tb('Reset', 'reset', '⌘R', { type: 'ask', kind: 'reset' }, { contract: 'C06' })];
-    if (!today && pg) M.toolsRight.push(SEP, tb('Save State', 'save', '⌘S', { type: 'states', mode: 'save' }, { contract: 'C31' }), tb('Load State', 'load', '⌘L', { type: 'states', mode: 'load' }, { contract: 'C31' }), tb('Save Screenshot', 'camera', '⇧⌘S', { type: 'screenshot' }, { contract: 'C22' }));
+    // Save states are a game's; a screenshot is any run's picture, the BIOS's too.
+    if (!today && pg) M.toolsRight.push(SEP, tb('Save State', 'save', '⌘S', { type: 'states', mode: 'save' }, { contract: 'C31' }), tb('Load State', 'load', '⌘L', { type: 'states', mode: 'load' }, { contract: 'C31' }));
+    if (!today && !pg) M.toolsRight.push(SEP);
+    if (!today) M.toolsRight.push(tb('Save Screenshot', 'camera', '⇧⌘S', { type: 'screenshot' }, { contract: 'C22' }));
     M.toolsRight.push(SEP);
     if (personal) M.toolsRight.push(tb('Debug drawer', 'tools', '⌥⌘D', { type: 'debug' }, { pressed: player.debug, contract: 'C40' }));
     M.toolsRight.push(tb('Full screen', 'fullscreen', '⌃⌘F', { type: 'fullscreen' }));
@@ -1699,7 +1707,8 @@ function view(s, d, refs) {
   /* ---- dialogs ---- */
   V.dialog = dialogView(s, go, mac);
 
-  V.toast = { on: !!s.toast, text: s.toast ? s.toast.text : '' };
+  // Save Screenshot's toast says where it went, with Show in Finder: the folder stays in the app's own container (C22).
+  V.toast = { on: !!s.toast, text: s.toast ? s.toast.text : '', finder: !!(s.toast && s.toast.finder), contract: s.toast && s.toast.finder ? 'C22' : null };
   return V;
 }
 

@@ -35,7 +35,7 @@ let modules: [Module] = [
     Module(.business, "Session", uses: ["BusinessPS1", "BusinessR3000A"], testSupport: ["SupportMIPS"]),
 
     Module(.presentation, "Styles"),
-    Module(.presentation, "Player", uses: ["BusinessPS1", "BusinessSession", "PresentationStyles"]),
+    Module(.presentation, "Player", uses: ["BusinessPS1", "BusinessSession", "PresentationStyles"], testSupport: ["SupportSandbox"]),
     Module(.presentation, "BIOS", uses: ["BusinessPS1", "BusinessSession", "DataLibrary", "PresentationStyles"], testSupport: ["SupportSandbox"]),
     Module(.presentation, "Library", uses: ["BusinessPS1", "BusinessSession", "DataLibrary", "PresentationStyles"], testSupport: ["SupportSandbox"]),
     Module(.presentation, "Acknowledgements", uses: ["PresentationStyles"]),

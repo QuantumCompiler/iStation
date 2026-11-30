@@ -3,6 +3,8 @@
 
 import BusinessPS1
 import BusinessSession
+import CoreGraphics
+import Foundation
 import Observation
 import PresentationStyles
 
@@ -20,7 +22,7 @@ public final class PlayerViewModel {
     public enum State: Equatable, Sendable {
         /// No BIOS or game has been chosen, and the console has nothing to run.
         case nothingLoaded
-        /// The console runs frames; until 6b and 5g there is no picture, so the screen counts them.
+        /// The console runs frames: the screen draws its picture, or counts them until it has one.
         case running
         /// The console holds its frame until the person resumes.
         case paused
@@ -62,24 +64,52 @@ public final class PlayerViewModel {
     @ObservationIgnored private var opensDebugDrawer: @MainActor () -> Bool = { false }
     #endif
 
+    /// What the last Save Screenshot says, while its toast shows: where the screenshot went, or that it
+    /// couldn't be saved. Nil once the toast has gone.
+    public private(set) var screenshotToast: ScreenshotToast?
+
+    /// Settings › Video as it is now, which the app hands in: read each time the screen draws, so the
+    /// player imports no Settings, and a change, which the app's observed settings make the screen draw
+    /// again for, shows at once.
+    @ObservationIgnored private let video: @MainActor () -> PlayerVideo
+    /// The app's own Screenshots folder, which the app resolves in its own data folder and hands in, so
+    /// nothing in the package reaches the home folder; nil where the app has no Save Screenshot.
+    @ObservationIgnored private let screenshots: URL?
+    /// The time a screenshot is named for: now, unless a test says otherwise.
+    @ObservationIgnored var now: @Sendable () -> Date = { Date() }
+
     private let session: any ConsoleSessionControls
     /// The task following the session's snapshots for the current run.
     @ObservationIgnored private var following: Task<Void, Never>?
     /// The last control sent: each waits for the one before, so they reach the session in order.
     @ObservationIgnored private var commands: Task<Void, Never>?
+    /// The screenshot being written, off the main actor.
+    @ObservationIgnored private var writing: Task<Void, Never>?
 
-    /// A player for `session`, with nothing loaded until a run starts.
-    public init(session: any ConsoleSessionControls) {
+    /// A player for `session`, with nothing loaded until a run starts, drawing the picture as `video`
+    /// says — Settings › Video, which the app hands in — or by its defaults, and saving screenshots into
+    /// `screenshots`, the app's own Screenshots folder, which the app hands in: without one, there is no
+    /// Save Screenshot.
+    public init(
+        session: any ConsoleSessionControls, video: @escaping @MainActor () -> PlayerVideo = { .default },
+        screenshots: URL? = nil
+    ) {
         self.session = session
+        self.video = video
+        self.screenshots = screenshots
     }
 
     #if PERSONAL_BUILD
-    /// A player for `session` whose runs open with the debug drawer while `opensDebugDrawer` says so —
-    /// Settings › Personal's "Show the debug drawer while playing", which the app hands in. Personal
-    /// builds only; a player made with `init(session:)` — the iOS app's, which has no drawer, and the
-    /// previews' — opens without it.
-    public convenience init(session: any ConsoleSessionControls, opensDebugDrawer: @escaping @MainActor () -> Bool) {
-        self.init(session: session)
+    /// A player for `session`, drawing as `video` says and saving screenshots into `screenshots`, whose
+    /// runs open with the debug drawer while `opensDebugDrawer` says so — Settings › Personal's "Show the
+    /// debug drawer while playing", which the app hands in. Personal builds only; a player made with
+    /// `init(session:video:screenshots:)` — the iOS app's, which has no drawer, and the previews' — opens
+    /// without it.
+    public convenience init(
+        session: any ConsoleSessionControls, video: @escaping @MainActor () -> PlayerVideo = { .default },
+        screenshots: URL? = nil, opensDebugDrawer: @escaping @MainActor () -> Bool
+    ) {
+        self.init(session: session, video: video, screenshots: screenshots)
         self.opensDebugDrawer = opensDebugDrawer
     }
     #endif
@@ -201,6 +231,47 @@ public final class PlayerViewModel {
         self.isFullScreen = isFullScreen
     }
 
+    /// Save Screenshot (⇧⌘S): writes the picture on screen now as a PNG into the app's Screenshots folder,
+    /// off the main actor, then the toast says where, with Show in Finder, or that it couldn't be saved.
+    /// Only while a run plays with a picture, no question open, and the app handed in a folder.
+    public func saveScreenshot() {
+        guard canSaveScreenshot, let picture, let folder = screenshots else { return }
+        let name = self.name
+        let date = now()
+        let previous = writing
+        writing = Task { [weak self] in
+            await previous?.value
+            let written = await Task.detached(priority: .userInitiated) { () -> Result<URL, Screenshot.Failure> in
+                Result { () throws(Screenshot.Failure) in try Screenshot.write(picture, named: name, at: date, into: folder) }
+            }.value
+            switch written {
+            case .success(let url): self?.screenshotSaved(at: url)
+            case .failure: self?.screenshotFailed()
+            }
+        }
+    }
+
+    /// Takes the toast away: once its time is up, as the screen counts it, unless a later one stands in
+    /// its place, which `toast` tells apart.
+    public func dismissScreenshotToast(_ toast: ScreenshotToast) {
+        if screenshotToast == toast { screenshotToast = nil }
+    }
+
+    /// Says the screenshot at `url` was saved: the toast naming it, with Show in Finder.
+    func screenshotSaved(at url: URL) {
+        screenshotToast = .saved(url)
+    }
+
+    /// Says the screenshot couldn't be written: the toast in plain words, with no button.
+    func screenshotFailed() {
+        screenshotToast = .couldNotSave
+    }
+
+    /// Waits until every screenshot asked for so far has been written, or has failed; the tests' way to know.
+    func screenshotsWritten() async {
+        await writing?.value
+    }
+
     #if PERSONAL_BUILD
     /// Shows or hides the debug drawer: ⌥⌘D, and the toolbar's Debug drawer (personal builds only). Only
     /// while playing, with no question open, as the design's key acts; until the next run starts, which
@@ -250,6 +321,29 @@ public final class PlayerViewModel {
 
     /// The HUD's frame counter: "Frame 1,234".
     public var hudFrameText: String { "Frame " + frameText }
+
+    /// Whether the HUD shows its frame counter: as Settings › Video says.
+    public var showsFrameCounter: Bool { video().showsFrameCounter }
+
+    // MARK: - The picture
+
+    /// Whether the picture is smoothed, bilinear, rather than nearest-neighbour: as Settings › Video says.
+    public var smoothing: Bool { video().smoothing }
+
+    /// Where the picture is drawn in a screen `content` in size, as Settings › Video's scale and shape
+    /// say (`PictureLayout`); nil while there is no picture, when the screen says "No picture yet".
+    public func pictureFrame(in content: CGSize) -> CGRect? {
+        guard let picture else { return nil }
+        let video = video()
+        return PictureLayout.frame(of: picture.geometry, in: content, scale: video.scale, shape: video.shape)
+    }
+
+    /// What VoiceOver says of the picture drawn `size` in points, as the design's label has it: "The
+    /// game’s picture, 320 by 240 pixels, shown 869 by 652"; empty while there is no picture.
+    public func pictureLabel(shown size: CGSize) -> String {
+        guard let geometry = picture?.geometry else { return "" }
+        return "The game’s picture, \(geometry.width) by \(geometry.height) pixels, shown \(Int(size.width.rounded())) by \(Int(size.height.rounded()))"
+    }
 
     /// The frames per second as the HUD shows them at the Today level: "60 per second" while running,
     /// "paused" while paused; nil before the session has measured a whole second, and while nothing plays.
@@ -323,6 +417,13 @@ public final class PlayerViewModel {
 
     /// The full-screen command's title in the Game menu.
     public var fullScreenTitle: String { isFullScreen ? "Exit Full Screen" : "Enter Full Screen" }
+
+    /// Whether the app has a Save Screenshot at all: it handed in a Screenshots folder.
+    public var offersScreenshots: Bool { screenshots != nil }
+
+    /// Whether Save Screenshot applies: the app handed in a folder, a run plays with a picture on screen,
+    /// and no question is open.
+    public var canSaveScreenshot: Bool { offersScreenshots && isPlaying && picture != nil && confirmation == nil }
 
     // MARK: - Helpers
 

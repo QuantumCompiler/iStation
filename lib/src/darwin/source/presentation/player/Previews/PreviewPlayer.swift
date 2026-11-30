@@ -3,6 +3,7 @@
 
 #if DEBUG
 import BusinessSession
+import Foundation
 
 /// A console session for previews: no console, only a snapshot it holds and answers the controls with
 /// as `ConsoleSession` does — pause holds, resume runs, reset runs from frame 0, stop ends the run — so
@@ -118,12 +119,47 @@ enum PreviewPlayer {
         return player
     }
 
+    /// Running at frame 18,342 with the 15-bit test pattern on screen, drawn as `video` says — Settings ›
+    /// Video's defaults unless given — as `Mac-PlayerRunning` draws it; paused under the overlay while
+    /// `paused`, and filling the screen while `fullScreen`, as `Mac-PlayerFullscreen` does.
+    static func picture(_ video: PlayerVideo = .default, paused: Bool = false, fullScreen: Bool = false) -> PlayerViewModel {
+        let snapshot = ConsoleSessionSnapshot(
+            state: paused ? .paused : .running, frame: 18_342, framesPerSecond: paused ? 0 : 60,
+            picture: PreviewPictures.fifteenBit?.picture
+        )
+        let player = PlayerViewModel(session: PreviewSession(snapshot), video: { video }, screenshots: screenshots)
+        player.started(program)
+        player.show(snapshot)
+        if fullScreen { player.toggleFullScreen() }
+        return player
+    }
+
+    /// A Screenshots folder no preview can write into — under /dev/null, which holds no folder — so the
+    /// toolbar and the menu offer Save Screenshot and a preview's click writes nothing.
+    static let screenshots = URL(fileURLWithPath: "/dev/null/Screenshots", isDirectory: true)
+
+    /// Running with the picture, Save Screenshot's toast showing, as `Mac-PlayerRunning`'s ⇧⌘S does: where
+    /// the screenshot went, with Show in Finder, or, while `failed`, that it couldn't be saved. Nothing is
+    /// written: the toast is set as a save would set it.
+    static func screenshotSaved(failed: Bool = false) -> PlayerViewModel {
+        let snapshot = ConsoleSessionSnapshot(state: .running, frame: 18_342, framesPerSecond: 60, picture: PreviewPictures.fifteenBit?.picture)
+        let player = PlayerViewModel(session: PreviewSession(snapshot), screenshots: screenshots)
+        player.started(program)
+        player.show(snapshot)
+        if failed {
+            player.screenshotFailed()
+        } else {
+            player.screenshotSaved(at: screenshots.appendingPathComponent("gpu-test 2026-11-29 at 09.41.12.png"))
+        }
+        return player
+    }
+
     #if PERSONAL_BUILD
     /// Paused at frame 1,234 with the debug drawer open, as `Mac-PlayerDebug` draws it (personal builds
     /// only): a run that opens with it, as Settings › Personal's default has it.
     static func debugDrawer() -> PlayerViewModel {
         let snapshot = ConsoleSessionSnapshot(state: .paused, frame: 1_234)
-        let player = PlayerViewModel(session: PreviewSession(snapshot)) { true }
+        let player = PlayerViewModel(session: PreviewSession(snapshot), opensDebugDrawer: { true })
         player.started(bios)
         player.show(snapshot)
         return player

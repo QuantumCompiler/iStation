@@ -7,7 +7,7 @@ import SwiftUI
 /// The Settings window's content: a tab per `SettingsViewModel.tabs`, each named with its symbol in the
 /// window's toolbar, the last one shown opening again. In the macOS app's `Settings` scene the tabs are
 /// the toolbar's and the window takes the shown tab's name as its title, as the design's
-/// `Mac-SettingsAppearance` and `Mac-SettingsPersonal` draw it.
+/// `Mac-SettingsVideo`, `Mac-SettingsAppearance` and `Mac-SettingsPersonal` draw it.
 public struct SettingsView: View {
     private let viewModel: SettingsViewModel
 
@@ -29,6 +29,8 @@ public struct SettingsView: View {
     @ViewBuilder
     private func content(of tab: SettingsTab) -> some View {
         switch tab {
+        case .video:
+            VideoSettingsView(viewModel: viewModel)
         case .appearance:
             AppearanceSettingsView(viewModel: viewModel)
         #if PERSONAL_BUILD
@@ -38,9 +40,10 @@ public struct SettingsView: View {
         }
     }
 
-    /// The tab's symbol: the design's palette for Appearance and person for Personal.
+    /// The tab's symbol: the design's display for Video, palette for Appearance and person for Personal.
     static func symbol(of tab: SettingsTab) -> String {
         switch tab {
+        case .video: Symbols.video
         case .appearance: Symbols.appearance
         #if PERSONAL_BUILD
         case .personal: Symbols.person
@@ -88,6 +91,12 @@ private struct AppliedSettings: ViewModifier {
 #if DEBUG
 #Preview("Settings") {
     let settings = PreviewSettings.settings()
+    SettingsView(viewModel: settings)
+        .previewed(with: settings)
+}
+
+#Preview("Settings, on the Video tab") {
+    let settings = PreviewSettings.settings(tab: .video)
     SettingsView(viewModel: settings)
         .previewed(with: settings)
 }

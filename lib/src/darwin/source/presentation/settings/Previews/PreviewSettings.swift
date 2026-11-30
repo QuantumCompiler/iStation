@@ -33,6 +33,19 @@ enum PreviewSettings {
         return settings
     }
 
+    /// Settings on the Video tab with its choices as given, through their intents.
+    static func videoSettings(
+        scale: PictureScale = .default, shape: PictureShape = .default,
+        smoothsPicture: Bool = false, showsFrameCounter: Bool = true
+    ) -> SettingsViewModel {
+        let settings = settings(theme: .default, textSize: .default, tab: .video)
+        settings.choose(scale)
+        settings.choose(shape)
+        settings.smoothPicture(smoothsPicture)
+        settings.showFrameCounter(showsFrameCounter)
+        return settings
+    }
+
     #if PERSONAL_BUILD
     /// The made-up home folder the previews' folders are written from, as "~". Nothing there is read.
     static let home = "/Users/you"
