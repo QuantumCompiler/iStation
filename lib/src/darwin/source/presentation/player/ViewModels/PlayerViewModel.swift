@@ -45,6 +45,10 @@ public final class PlayerViewModel {
     /// Frames run over the last whole second of running, as the session measured them; 0 until a
     /// second has run, and while paused.
     public private(set) var framesPerSecond: Double = 0
+    /// The console's latest picture, as the session last reported it, for `FrameView` to draw: nil
+    /// before the first frame and while the display is disabled, when the screen says "No picture yet".
+    /// Kept while paused and once stopped, as the session keeps it.
+    public private(set) var picture: FramePicture?
     /// Whether the player fills the screen, its toolbar hidden and its HUD carrying the controls.
     public private(set) var isFullScreen = false
     /// The question Reset or Stop is asking, while its alert is open.
@@ -125,6 +129,9 @@ public final class PlayerViewModel {
         if self.state != state { self.state = state }
         if frame != snapshot.frame { frame = snapshot.frame }
         if framesPerSecond != snapshot.framesPerSecond { framesPerSecond = snapshot.framesPerSecond }
+        // A still picture isn't drawn again: a new one is known by the frame it was cut at, one number
+        // compared, never its bytes.
+        if picture?.frame != snapshot.picture?.frame { picture = snapshot.picture.map(FramePicture.init) }
         if !isPlaying {
             confirmation = nil
             if wasPlaying { isFullScreen = false }

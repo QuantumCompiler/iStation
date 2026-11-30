@@ -30,6 +30,10 @@ public struct ConsoleSessionSnapshot: Sendable, Equatable {
     /// True while the PS-EXE given at power-on waits for the BIOS to reach its shell — for good when
     /// `reachedShell` stays false (`PS1Console.bootIsPending`).
     public var bootIsPending: Bool
+    /// The console's picture at the last vertical blank (`PS1Console.picture`): nil before the first
+    /// frame and while the display is disabled. Each frame's replaces the last, never queued; kept, with
+    /// the last frame, once paused or stopped.
+    public var picture: PS1Picture?
 
     #if PERSONAL_BUILD
     /// Instructions the CPU has retired since power-on, for a personal build's instructions per second.
@@ -41,12 +45,13 @@ public struct ConsoleSessionSnapshot: Sendable, Equatable {
 
     /// A snapshot of these values: the session takes its own, and fakes, previews and tests build theirs.
     public init(state: State = .poweredOff, frame: Int = 0, framesPerSecond: Double = 0, reachedShell: Bool = false,
-                bootIsPending: Bool = false) {
+                bootIsPending: Bool = false, picture: PS1Picture? = nil) {
         self.state = state
         self.frame = frame
         self.framesPerSecond = framesPerSecond
         self.reachedShell = reachedShell
         self.bootIsPending = bootIsPending
+        self.picture = picture
     }
 }
 
@@ -54,8 +59,9 @@ public struct ConsoleSessionSnapshot: Sendable, Equatable {
 extension ConsoleSessionSnapshot {
     /// A personal build's snapshot of these values, its instructions run and debug values included.
     public init(state: State = .poweredOff, frame: Int = 0, framesPerSecond: Double = 0, reachedShell: Bool = false,
-                bootIsPending: Bool = false, instructions: UInt64, debugSnapshot: PS1DebugSnapshot?) {
-        self.init(state: state, frame: frame, framesPerSecond: framesPerSecond, reachedShell: reachedShell, bootIsPending: bootIsPending)
+                bootIsPending: Bool = false, picture: PS1Picture? = nil, instructions: UInt64, debugSnapshot: PS1DebugSnapshot?) {
+        self.init(state: state, frame: frame, framesPerSecond: framesPerSecond, reachedShell: reachedShell, bootIsPending: bootIsPending,
+                  picture: picture)
         self.instructions = instructions
         self.debugSnapshot = debugSnapshot
     }

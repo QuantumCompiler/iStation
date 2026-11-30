@@ -1780,3 +1780,63 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
 - 2026-11-14: the boot's guest RAM matching SwanStation's frame by frame moved to v0.1.0 (the user's call), whose gate also asks for VRAM.
 - 2026-11-29: placed in v0.1.0 as track 8's second item, from 6b's split (the user's call).
 - 2026-11-29: the frame record's third field becomes VRAM's checksum; SwanStation's VRAM read from its serialized state at a calibrated offset; its two GPU options answered for the hardware's VRAM; a difference fixed where psx-spx agrees with SwanStation, else listed (the defaults, confirmed by the user).
+
+## Milestone AC — The picture and `FrameView`
+
+**Goal.** Gap G1 of the design and ROADMAP v0.1.0's third line, item 6b (2026-11-29, after its split): each frame's picture crosses `PS1Console`'s narrow interface, the session presents the latest, personal builds read VRAM, and EmuKit draws a picture with Metal. The player drawing it, with the Video settings, screenshots and the VRAM tab, is 5g's.
+
+**Built** (6b, 2026-11-29):
+- **Business, `ps1`**:
+  - `PS1Picture`: `width`, `height`, `depth` (15- or 24-bit), `bytes` and `bytesPerRow`, the display area's raw rows as VRAM holds them, top first, with no padding, and the frame it was cut at.
+  - `PS1Console.picture` (and `PS1TracingConsole.picture`): cut by `runFrame()` at each vertical blank, from GP1(05h)'s start, the mode's width and GP1(07h)'s range doubled at 480 lines, wrapping at VRAM's edges. It is nil while powered off, while the display is off, or with an empty range.
+  - The rows live in a shared box: written in place when no one holds the last picture, and built fresh, each byte written once, when someone does.
+  - Under `PERSONAL_BUILD`, `vramSnapshot`.
+- **Business, `session`**:
+  - `ConsoleSessionSnapshot.picture`, on a stream that keeps the newest only;
+  - under `PERSONAL_BUILD`, `ConsoleSession.vramSnapshot()`, read on demand and a requirement of `ConsoleSessionControls`, for 5g's VRAM tab.
+- **Presentation, `player`**:
+  - `FrameView(picture:smoothing:)`, an `MTKView` in an `NSViewRepresentable`, with a `UIViewRepresentable` on iOS;
+  - `FrameRenderer`, which uploads the rows to an `.r16Uint` texture at 15 bits, or an `.r8Uint` one three bytes a pixel at 24 bits. It alternates two textures and draws only on a new picture or a resize. Its fragment shader converts each pixel, nearest-neighbour or, with smoothing, bilinear from four texels, ignoring the mask bit;
+  - `FrameDevice`, a per-GPU cache of the compiled shader, pipelines and queue;
+  - `FramePicture` and `PictureGeometry` in `Models/`, the picture's size and its 4:3 and square-pixel aspects;
+  - `PlayerViewModel.picture: FramePicture?`, set only when a new frame's picture arrives;
+  - four named previews over pictures built in code.
+- **The rules**: `vramSnapshot` in `personalOnlySymbols`, with planted violations for the console's and the session's, and in CLAUDE.md's personal-only list.
+- **The design**: the Contract board closes G1, and C21, C22 and C45 read "app". C44 says `frames` prints VRAM's columns too (8b's review). The evidence board records the tests.
+- **Docs**: the Codebase Map's `ps1`, `session` and `player` rows; the Presentation card; DEVELOPER.md (the `ps1`, `session` and `player` entries and their tests' rows); and 6h's document, which now holds PAL's picture height.
+
+**Trade-offs.**
+- **One allocation a frame**, made by the console's cut while the session holds the last picture. It is outside the per-pixel loops, and nothing allocates when nobody holds it.
+- **PAL's height is capped**, like NTSC's, at 240 lines (480 interlaced), per the decision. psx-spx gives PAL 288, and that is now 6h's to lift.
+- **The shader is compiled at run time** from source in the app's own code, once per GPU. A `.metal` file would need SwiftPM resource bundles, which the package doesn't use.
+
+**Verified** (6b, 2026-11-29, an M3 Max):
+- **The full run**: `lib/scripts/cicd.sh --test` passed on the squashed change in the main checkout: the strict build, then 925 tests in 18 runs, up from 890 (`ArchitectureTests` 48).
+- **The apps built**: `./scripts/build.sh personal iOS --unsigned`, `./scripts/build.sh personal macOS --unsigned` and `swift build -c release`.
+- **The tests**, over programs built in code that set the display and fill VRAM:
+  - **The cut**: 320 × 240 at 15 bits, 640 × 480 interlaced, 24-bit bytes and their wrap, and a start wrapping at VRAM's right and bottom edges. Every size by mode and range, and no picture off, disabled, after GP1(00h) or with an empty range. The storage kept across frames; a held picture keeping its rows while the next is cut.
+  - **The session**: it carries the picture, kept while paused, cleared on reset, newest only — proved by a program filling a new shade each vertical blank — and its VRAM snapshot equals the console's VRAM.
+  - **The renderer**, run offscreen on this Mac's GPU: exact RGBA at pixel centres at 15 and 24 bits, the mask bit ignored, smoothing blending an edge at both depths, no picture clearing to transparent, only the latest drawn, the textures kept unless the size or depth changes, renderers on one GPU sharing a pipeline, and no renderer without a device. On a machine without a GPU these tests skip.
+- **Review.** An independent review found nothing Critical. Its two Important findings:
+  - PAL pictures lose their bottom lines. Kept, as the user-confirmed decision says, and handed to 6h by name.
+  - The VRAM snapshot reached no further than the console. The session now reads it on demand.
+  Its Minor findings are closed: the allocation's wording, and the copy before an overwrite; the view-model publishing `FramePicture`; the shader compiled per view; a blocking wait; byte comparisons on the main thread; two weak tests; and the evidence board.
+
+**Rulings** (6b, 2026-11-29, the implementers', for veto):
+- **The picture**:
+  - A disabled display, or an empty vertical range, gives no picture, never a black one.
+  - A picture is identified by the frame it was cut at. After a reset frame numbers restart, but a reset runs the same BIOS and program.
+  - `PS1Picture.swift` carries ProjectPSX's notice, as the `ps1` module's check asks, though the cut is iStation's own, from psx-spx.
+  - The shared row box is `@unchecked Sendable`: only a cut writes it, and only while it is the box's sole holder.
+- **The views**:
+  - `FrameView` takes `FramePicture`, from `Models/`, since a view may not import a Business module.
+  - The shader is compiled with `makeLibrary(source:)`: GPU code from the app's own source, not loaded code (ADR 0022 §1).
+  - 15-bit fields widen to 8 bits as `(c << 3) | (c >> 2)`.
+  - Smoothing is bilinear in one pass.
+  - The macOS `MTKView` draws in sRGB.
+- **The session**: `vramSnapshot()` is a required member of `ConsoleSessionControls`, so no conformer returns nothing by default.
+
+**Decisions consumed** (6b):
+- 2026-11-21: each screen's gaps get interface items, track 6 (the user's call).
+- 2026-11-22: the core hands raw 15- or 24-bit rows, converted in Metal's shader; one picture per vertical blank, replaced in place, never queued; the split before anyone builds (the defaults, confirmed by the user).
+- 2026-11-29: 6b's split into 8a, 8b and this one (the user's call); the display area cut as psx-spx describes it (the default, confirmed by the user).

@@ -240,6 +240,11 @@ actor FakePowerSession: ConsoleSessionPowerControls {
         return stream
     }
 
+    #if PERSONAL_BUILD
+    /// No console, so no VRAM; the BIOS screens never ask for it.
+    func vramSnapshot() -> [UInt16]? { nil }
+    #endif
+
     /// Sends frame `frame`, the shell reached or not, as the session does each frame.
     func run(to frame: Int, reachedShell: Bool = false) {
         current = ConsoleSessionSnapshot(state: .running, frame: frame, framesPerSecond: 60, reachedShell: reachedShell)

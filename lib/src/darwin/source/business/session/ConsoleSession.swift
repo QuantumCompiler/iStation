@@ -127,6 +127,16 @@ public actor ConsoleSession<SessionClock: Clock>: ConsoleSessionPowerControls wh
         return stream
     }
 
+    #if PERSONAL_BUILD
+    /// VRAM's 1024 × 512 halfwords as the console holds them now, between frames, row by row, copied on
+    /// demand for a personal build's tools (`PS1TracingConsole.vramSnapshot`): 1 MB, so never part of the
+    /// snapshot each frame streams. Nil while the session holds no console: before power-on and once
+    /// stopped.
+    public func vramSnapshot() -> [UInt16]? {
+        console?.vramSnapshot
+    }
+    #endif
+
     // MARK: - Running
 
     /// Powers on a fresh console and starts its frames; throws, changing nothing, for a wrong-size BIOS.
@@ -199,11 +209,15 @@ public actor ConsoleSession<SessionClock: Clock>: ConsoleSessionPowerControls wh
         return true
     }
 
-    /// Copies the console's values into the snapshot.
+    /// Copies the console's values into the snapshot. The picture's rows are shared with the console's
+    /// own, not copied; since this snapshot holds them, the console's next cut finds them held and writes
+    /// the next picture into new rows: one allocation a frame, made by the console's cut while the
+    /// session holds the last picture, and no byte copied.
     private func read(_ console: SessionConsole) {
         current.frame = console.frame
         current.reachedShell = console.reachedShell
         current.bootIsPending = console.bootIsPending
+        current.picture = console.picture
         #if PERSONAL_BUILD
         current.instructions = console.tracer?.count ?? 0
         current.debugSnapshot = console.debugSnapshot

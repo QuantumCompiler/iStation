@@ -32,6 +32,7 @@ struct PutcharPowerOn: ConsoleSessionPowerControls {
     func reset() async { await session.reset() }
     func stop() async { await session.stop() }
     func snapshots() async -> AsyncStream<ConsoleSessionSnapshot> { await session.snapshots() }
+    func vramSnapshot() async -> [UInt16]? { await session.vramSnapshot() }
 }
 
 extension iStationApp {

@@ -83,5 +83,36 @@ import Testing
         await captured.stop()
         await unheard.stop()
     }
+
+    /// VRAM on demand, for the Tools pane (6b): the console's 1024 × 512 halfwords, never in a snapshot.
+    @Test func theVRAMSnapshotIsTheConsolesVRAMAfterAProgramFillsIt() async throws {
+        let session = ConsoleSession(clock: clock)
+        #expect(await session.vramSnapshot() == nil, "no console before power-on")
+        try await session.powerOn(bios: shellBIOS(), exe: redCornerEXE)
+        var ticks = Ticks(clock)
+        #expect(await ticks.run(2, session))
+        let vram = try #require(await session.vramSnapshot())
+        #expect(vram.count == 1024 * 512)
+        // The program's fill, VRAM's top-left 16 × 16 in red (001Fh); every other halfword as the GPU
+        // powered on, zero.
+        let filled = vram.indices.allSatisfy { vram[$0] == ($0 % 1024 < 16 && $0 / 1024 < 16 ? 0x001F : 0) }
+        #expect(filled)
+
+        // The console's own VRAM, over the same BIOS, EXE and frames.
+        let console = PS1Console()
+        try console.powerOn(bios: shellBIOS())
+        console.boot(exe: redCornerEXE)
+        console.runFrame()
+        console.runFrame()
+        let same = vram == console.vramSnapshot // one Bool: a failure shouldn't print 1 MB twice
+        #expect(same)
+
+        // Read as the Tools pane reads it, through the controls it holds.
+        let controls: any ConsoleSessionControls = session
+        let throughTheControls = await controls.vramSnapshot() == vram
+        #expect(throughTheControls)
+        await session.stop()
+        #expect(await session.vramSnapshot() == nil, "the console released once stopped")
+    }
 }
 #endif

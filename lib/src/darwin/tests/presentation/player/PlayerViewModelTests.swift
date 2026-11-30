@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+import BusinessPS1
 import BusinessSession
 import Foundation
+import Observation
 @testable import PresentationPlayer
 import Testing
+
+/// Whether an observed value has changed since it was first read.
+@MainActor
+private final class PictureChanged {
+    var changed = false
+}
 
 /// The BIOS alone, as the design's placeholder names it: the BIOS check's run.
 private let biosRun = PlayerRun(biosFileName: "my-console-bios.bin", biosSize: 524_288)
@@ -116,6 +124,53 @@ private func playing(_ run: PlayerRun = biosRun, on session: FakeSession) async 
         #expect(await eventually { player.frame == 18_342 })
         #expect(player.framesPerSecondText == "38 per second", "the personal build's debug build runs slower than 60, and says so")
         #expect(player.statusLine == "Running · frame 18,342 · 38 frames a second")
+    }
+
+    @Test func thePictureIsTheLatestSnapshots() async throws {
+        let session = FakeSession()
+        let player = await playing(on: session)
+        #expect(player.picture == nil, "no picture yet")
+        let red = try #require(PS1Picture(width: 2, height: 1, depth: .fifteenBit, bytes: [0x1F, 0x00, 0x1F, 0x00], frame: 1))
+        let blue = try #require(PS1Picture(width: 2, height: 1, depth: .twentyFourBit, bytes: [0, 0, 0xFF, 0, 0, 0xFF], frame: 2))
+        await session.send(ConsoleSessionSnapshot(state: .running, frame: 1, picture: red))
+        #expect(await eventually { player.picture == FramePicture(red) }, "the Models type FrameView takes, never the core's")
+        await session.send(ConsoleSessionSnapshot(state: .running, frame: 2, picture: blue))
+        #expect(await eventually { player.picture == FramePicture(blue) })
+        #expect(player.picture?.bytesPerRow == 6 && player.picture?.isTwentyFourBit == true && player.picture?.frame == 2)
+        await session.send(ConsoleSessionSnapshot(state: .running, frame: 3)) // the display turned off
+        #expect(await eventually { player.frame == 3 })
+        #expect(player.picture == nil)
+        let again = try #require(PS1Picture(width: 2, height: 1, depth: .fifteenBit, bytes: [0x1F, 0x00, 0x1F, 0x00], frame: 4))
+        await session.send(ConsoleSessionSnapshot(state: .running, frame: 4, picture: again))
+        #expect(await eventually { player.picture == FramePicture(again) })
+        await session.send(ConsoleSessionSnapshot(state: .paused, frame: 4, picture: again))
+        #expect(await eventually { player.state == .paused })
+        #expect(player.picture == FramePicture(again), "kept while paused, as the session keeps it")
+    }
+
+    /// A still picture isn't set again: a new picture is known by the frame it was cut at, so a snapshot
+    /// whose picture was cut at the frame of the one shown leaves it as it is, never comparing bytes.
+    @Test func aPictureIsSetOnlyForANewFrame() async throws {
+        let session = FakeSession()
+        let player = await playing(on: session)
+        let first = try #require(PS1Picture(width: 2, height: 1, depth: .fifteenBit, bytes: [0x1F, 0x00, 0x1F, 0x00], frame: 7))
+        await session.send(ConsoleSessionSnapshot(state: .running, frame: 7, picture: first))
+        #expect(await eventually { player.picture?.frame == 7 })
+        let changed = PictureChanged()
+        withObservationTracking { _ = player.picture } onChange: { Task { @MainActor in changed.changed = true } }
+        // The same frame's picture held while paused, then a stand-in with other bytes but that frame,
+        // then a snapshot whose frames per second say every one before it has been shown.
+        let sameFrame = try #require(PS1Picture(width: 2, height: 1, depth: .fifteenBit, bytes: [0x00, 0x7C, 0x00, 0x7C], frame: 7))
+        await session.send(ConsoleSessionSnapshot(state: .paused, frame: 7, picture: first))
+        await session.send(ConsoleSessionSnapshot(state: .paused, frame: 7, picture: sameFrame))
+        await session.send(ConsoleSessionSnapshot(state: .running, frame: 7, framesPerSecond: 59, picture: sameFrame))
+        #expect(await eventually { player.framesPerSecond == 59 })
+        #expect(!changed.changed, "the same frame's picture sets nothing, so nothing that draws it redraws")
+        #expect(player.picture == FramePicture(first))
+        let next = try #require(PS1Picture(width: 2, height: 1, depth: .fifteenBit, bytes: [0x00, 0x7C, 0x00, 0x7C], frame: 8))
+        await session.send(ConsoleSessionSnapshot(state: .running, frame: 8, picture: next))
+        #expect(await eventually { player.picture == FramePicture(next) })
+        #expect(await eventually { changed.changed })
     }
 
     @Test func aPSEXEIsNamedAsTheLibraryNamesIt() async {

@@ -2,8 +2,9 @@
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
 /// What the player drives once a console session is running: pause, resume, reset, stop, and the
-/// snapshots to show. Powering on is the starter's (the BIOS check, the library's opening job), not the
-/// player's. `ConsoleSession` is the real one; the player's previews and tests use a fake.
+/// snapshots to show; and, in personal builds, what the Tools pane reads of it too, VRAM among it.
+/// Powering on is the starter's (the BIOS check, the library's opening job), not the player's.
+/// `ConsoleSession` is the real one; the player's and the Tools pane's previews and tests use a fake.
 public protocol ConsoleSessionControls: Sendable {
     /// Holds the frame: frames wait until `resume()`. Nothing unless running.
     func pause() async
@@ -23,4 +24,11 @@ public protocol ConsoleSessionControls: Sendable {
     /// of state; a slow reader gets the latest. It finishes at the next `stop()`, after the stopped
     /// snapshot, so a reader that goes on following the session takes a new stream after a stop.
     func snapshots() async -> AsyncStream<ConsoleSessionSnapshot>
+
+    #if PERSONAL_BUILD
+    /// VRAM's 1024 × 512 halfwords now, between frames, row by row (`y * 1024 + x`), copied on demand for
+    /// the Tools pane: 1 MB, so asked for when wanted, never streamed. Nil while no console runs: before
+    /// power-on and once stopped. Personal builds only (ADR 0026).
+    func vramSnapshot() async -> [UInt16]?
+    #endif
 }

@@ -29,6 +29,9 @@ actor PreviewToolsSession: ConsoleSessionControls {
         continuation.yield(current)
         return stream
     }
+
+    /// No console, so no VRAM: drawing it is 5g's VRAM tab.
+    func vramSnapshot() -> [UInt16]? { nil }
 }
 
 /// The Tools pane's view-models for previews, one per visible state, over the design's own figures

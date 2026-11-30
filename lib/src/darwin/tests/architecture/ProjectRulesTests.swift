@@ -155,13 +155,13 @@ import Testing
     /// and since 5f the Tools pane's module, every file of which sits under the guard.
     static let toolModules: Set<String> = ["DataTracing", "PresentationTools"]
 
-    /// The personal-only symbols: the core's debug snapshot and tracing console (v0.1.0 item 6a), the
-    /// session's recording run (5f), Settings' Personal tab and its two options (5e), the Tools pane's
-    /// public names (5f), and what 5f wired them in with (`personalIntegrationSymbols`). A shipped file names them only under
-    /// `#if PERSONAL_BUILD`, as their modules declare them there, so a release build, which CI doesn't
-    /// compile, can't be broken by a use a personal build compiles.
+    /// The personal-only symbols: the core's debug snapshot and tracing console (v0.1.0 item 6a) and its
+    /// VRAM snapshot (6b), the session's recording run (5f), Settings' Personal tab and its two options
+    /// (5e), the Tools pane's public names (5f), and what 5f wired them in with (`personalIntegrationSymbols`).
+    /// A shipped file names them only under `#if PERSONAL_BUILD`, as their modules declare them there, so a
+    /// release build, which CI doesn't compile, can't be broken by a use a personal build compiles.
     static let personalOnlySymbols = [
-        "PS1DebugSnapshot", "PS1TracingConsole", "debugSnapshot",
+        "PS1DebugSnapshot", "PS1TracingConsole", "debugSnapshot", "vramSnapshot",
         "ConsoleRecording", "ConsoleRecorder", "RecordingConsole",
         "PersonalSettingsView", "showsDebugDrawer", "showDebugDrawer", "keepsBIOSPutchar", "keepBIOSPutchar",
         "ToolsView", "ToolsViewModel", "TraceRecorderViewModel", "TraceCompareViewModel", "TraceBIOS", "TraceOptions",
@@ -725,6 +725,61 @@ import Testing
             #endif
             """)
         #expect(Self.personalOnlyViolations(in: [guarded]).isEmpty)
+    }
+
+    @Test("The personal-only check fails on the core's or the session's VRAM snapshot named outside #if PERSONAL_BUILD")
+    func theVRAMSnapshotStaysOutOfAppStoreBuilds() {
+        #expect(Self.personalOnlySymbols.contains("vramSnapshot"))
+        let planted = SourceFile(path: "source/presentation/player/ViewModels/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            import BusinessPS1
+            let picture = PS1Console().picture // the picture is every build's
+            let shipped = PS1Console().vramSnapshot
+            #if PERSONAL_BUILD
+            let personal = PS1Console().vramSnapshot
+            #else
+            let fallback = PS1Console().vramSnapshot
+            #endif
+            #if PERSONAL_BUILD || os(macOS)
+            let either = PS1Console().vramSnapshot
+            #endif
+            let throughTheSession = await session.vramSnapshot() // the session's, through its controls
+            #if PERSONAL_BUILD
+            let tools = await session.vramSnapshot()
+            #endif
+            /// `vramSnapshot`, in a comment, which doesn't count.
+            """)
+        let flagged = Self.personalOnlyViolations(in: [planted]).lines.map { Pattern.captures(#"Planted\.swift:(\d+): names (\w+)"#, in: $0).first ?? [] }
+        #expect(flagged == [["4", "vramSnapshot"], ["8", "vramSnapshot"], ["11", "vramSnapshot"], ["13", "vramSnapshot"]], "\(Self.personalOnlyViolations(in: [planted]).report)")
+        let declared = SourceFile(path: "source/business/ps1/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            #if PERSONAL_BUILD
+            extension PS1Console {
+                public var vramSnapshot: [UInt16]? { nil }
+            }
+            #endif
+            """)
+        #expect(Self.personalOnlyViolations(in: [declared]).isEmpty)
+
+        // The session's: its controls' requirement and its actor's member, each under the guard, as
+        // `ConsoleSessionControls.swift` and `ConsoleSession.swift` declare them; and unguarded, flagged.
+        let session = SourceFile(path: "source/business/session/Planted.swift", text: """
+            // SPDX-License-Identifier: MIT
+            public protocol PlantedControls: Sendable {
+                func stop() async
+                #if PERSONAL_BUILD
+                func vramSnapshot() async -> [UInt16]?
+                #endif
+            }
+            public actor PlantedSession {
+                #if PERSONAL_BUILD
+                public func vramSnapshot() -> [UInt16]? { nil }
+                #endif
+                public func shipped() -> [UInt16]? { console?.vramSnapshot }
+            }
+            """)
+        let sessionFlagged = Self.personalOnlyViolations(in: [session]).lines.map { Pattern.captures(#"Planted\.swift:(\d+): names (\w+)"#, in: $0).first ?? [] }
+        #expect(sessionFlagged == [["12", "vramSnapshot"]], "\(Self.personalOnlyViolations(in: [session]).report)")
     }
 
     @Test("The personal-only check fails on Settings' Personal tab, its case or its options named outside #if PERSONAL_BUILD")

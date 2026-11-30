@@ -14,6 +14,11 @@ public final class PS1Console {
     public static let name = "PS1"
 
     var machine: PS1Machine<NoTracer>?
+    /// The picture's storage, allocated once with the console and cut into in place each frame no one
+    /// else holds the last picture.
+    private var pictureStorage = PS1Picture.storage()
+    /// Whether the last frame's display showed a picture: on, with lines in its vertical range.
+    private var showsPicture = false
 
     /// A console powered off, with no machine until `powerOn(bios:)` gives it a BIOS.
     public init() {}
@@ -22,19 +27,31 @@ public final class PS1Console {
     public var isPoweredOn: Bool { machine != nil }
 
     /// Powers on with the user's BIOS image, 512 KB, its CPU at the reset vector: a fresh machine each
-    /// time, so the shell is still to be reached and no EXE waits. An image of another size throws and
-    /// changes nothing: the console stays as it was, powered off or running the machine it had.
+    /// time, so the shell is still to be reached, no EXE waits and there is no picture until a frame
+    /// runs. An image of another size throws and changes nothing: the console stays as it was, powered
+    /// off or running the machine it had.
     public func powerOn(bios: [UInt8]) throws(PS1Error) {
         machine = try PS1Machine(bios: bios, tracer: NoTracer())
+        showsPicture = false
     }
 
-    /// Runs one frame, to the next vertical blank; nothing while powered off.
+    /// Runs one frame, to the next vertical blank, then cuts its picture; nothing while powered off.
     public func runFrame() {
-        machine?.runFrame()
+        guard let machine else { return }
+        machine.runFrame()
+        showsPicture = pictureStorage.cut(from: machine.bus.gpu, at: machine.frame)
     }
 
     /// Vertical blanks since power-on.
     public var frame: Int { machine?.frame ?? 0 }
+
+    /// The display area at the last vertical blank, its raw rows, their mode and that frame's number,
+    /// replaced each frame: nil while powered off, before the first frame, and while the display is
+    /// disabled (GP1(03h)) or its vertical range holds no lines. While a caller holds the last picture
+    /// — the session always does — the next frame's cut allocates new rows for its own, one allocation
+    /// a frame, and leaves the held one as it was; while no one does, the cut writes over the last
+    /// picture's rows in place and allocates nothing.
+    public var picture: PS1Picture? { showsPicture ? pictureStorage : nil }
 
     /// Starts a PS-EXE as the BIOS's shell would, in its place, once the BIOS reaches it. Given between
     /// frames, as a setting is, right after `powerOn(bios:)`: the shell is entered once per power-on, so
@@ -58,5 +75,9 @@ extension PS1Console {
     /// The console's state between frames — the CPU's registers, its cycles, the frame and the TTY —
     /// for a personal build's Tools pane and debug drawer; nil while powered off.
     public var debugSnapshot: PS1DebugSnapshot? { machine?.debugSnapshot }
+
+    /// VRAM's 1024 × 512 halfwords, row by row (`y * 1024 + x`), copied now, for a personal build's
+    /// tools; nil while powered off.
+    public var vramSnapshot: [UInt16]? { machine?.bus.gpu.withVRAM { Array($0) } }
 }
 #endif

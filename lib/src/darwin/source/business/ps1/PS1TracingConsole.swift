@@ -16,6 +16,11 @@ public final class PS1TracingConsole<Tracer: R3000ATracer> {
     public static var name: String { PS1Console.name }
 
     var machine: PS1Machine<Tracer>?
+    /// The picture's storage, allocated once with the console and cut into in place each frame no one
+    /// else holds the last picture.
+    private var pictureStorage = PS1Picture.storage()
+    /// Whether the last frame's display showed a picture: on, with lines in its vertical range.
+    private var showsPicture = false
 
     /// A console powered off, with no machine until `powerOn(bios:tracer:capturesBIOSPutchar:)`.
     public init() {}
@@ -24,20 +29,28 @@ public final class PS1TracingConsole<Tracer: R3000ATracer> {
     public var isPoweredOn: Bool { machine != nil }
 
     /// Powers on with the user's BIOS image, 512 KB, its CPU at the reset vector and `tracer` watching
-    /// it: a fresh machine each time, the previous tracer let go. With `capturesBIOSPutchar`, the BIOS's
-    /// putchar calls reach the TTY too, as `istation-run run --tty` hears them. An image of another size
-    /// throws and changes nothing: the console stays as it was, its machine and tracer kept.
+    /// it: a fresh machine each time, the previous tracer let go, and no picture until a frame runs.
+    /// With `capturesBIOSPutchar`, the BIOS's putchar calls reach the TTY too, as `istation-run run
+    /// --tty` hears them. An image of another size throws and changes nothing: the console stays as it
+    /// was, its machine and tracer kept.
     public func powerOn(bios: [UInt8], tracer: Tracer, capturesBIOSPutchar: Bool = false) throws(PS1Error) {
         machine = try PS1Machine(bios: bios, tracer: tracer, capturesBIOSPutchar: capturesBIOSPutchar)
+        showsPicture = false
     }
 
-    /// Runs one frame, to the next vertical blank; nothing while powered off.
+    /// Runs one frame, to the next vertical blank, then cuts its picture; nothing while powered off.
     public func runFrame() {
-        machine?.runFrame()
+        guard let machine else { return }
+        machine.runFrame()
+        showsPicture = pictureStorage.cut(from: machine.bus.gpu, at: machine.frame)
     }
 
     /// Vertical blanks since power-on.
     public var frame: Int { machine?.frame ?? 0 }
+
+    /// The display area at the last vertical blank, as `PS1Console.picture` gives it: nil while powered
+    /// off, before the first frame, and while the display is disabled or its vertical range holds no lines.
+    public var picture: PS1Picture? { showsPicture ? pictureStorage : nil }
 
     /// Starts a PS-EXE as the BIOS's shell would, in its place, once the BIOS reaches it; one given once
     /// `reachedShell` is true waits for good — to play it, power on again and give it to `boot(exe:)`
@@ -55,6 +68,10 @@ public final class PS1TracingConsole<Tracer: R3000ATracer> {
 
     /// The console's state between frames; nil while powered off.
     public var debugSnapshot: PS1DebugSnapshot? { machine?.debugSnapshot }
+
+    /// VRAM's 1024 × 512 halfwords, row by row, copied now, as `PS1Console.vramSnapshot` gives them;
+    /// nil while powered off.
+    public var vramSnapshot: [UInt16]? { machine?.bus.gpu.withVRAM { Array($0) } }
 
     /// The tracer as it stands after the instructions so far — a copy, whose references (a trace
     /// writer) are the console's own, so a recorder reads its count or failure and finishes its writer

@@ -66,6 +66,11 @@ actor PreviewLibrarySession: ConsoleSessionPowerControls {
         return stream
     }
 
+    #if PERSONAL_BUILD
+    /// No console, so no VRAM.
+    func vramSnapshot() -> [UInt16]? { nil }
+    #endif
+
     private func publish() {
         for stream in streams { stream.yield(current) }
     }

@@ -69,6 +69,11 @@ actor FakeSession: ConsoleSessionControls {
         return stream
     }
 
+    #if PERSONAL_BUILD
+    /// No console, so no VRAM; the player never asks for it.
+    func vramSnapshot() -> [UInt16]? { nil }
+    #endif
+
     /// Sends `snapshot` to every stream, as the session does each frame and each change of state.
     func send(_ snapshot: ConsoleSessionSnapshot) {
         current = snapshot

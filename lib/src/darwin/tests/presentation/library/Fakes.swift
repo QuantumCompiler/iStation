@@ -491,6 +491,11 @@ actor FakePowerSession: ConsoleSessionPowerControls, CustomReflectable {
         return stream
     }
 
+    #if PERSONAL_BUILD
+    /// No console, so no VRAM; the library never asks for it.
+    func vramSnapshot() -> [UInt16]? { nil }
+    #endif
+
     /// Sends frame `frame`, the shell reached or not, as the session does each frame: the program
     /// given at power-on is pending until the shell is reached.
     func run(to frame: Int, reachedShell: Bool = false) {
