@@ -11,7 +11,7 @@ Project context for coding agents working on **iStation**. Read this before maki
 | **CLAUDE.md** (this file) | The contributor entry point: how to work, the hard rules, the codebase map. |
 | [**SPEC.md**](SPEC.md) | The product spec — what iStation is, how it identifies games, its scope, non-goals and principles. The "why". |
 | [**ROADMAP.md**](ROADMAP.md) | The running board — each release at the theme level, plus decisions needed, ideas and explicit non-goals. |
-| [**backlog/**](../../backlog/darwin/README.md) | **The work queue: one document per pending item.** Its README carries the format, lifecycle and the priority-ordered index; an agent builds an item straight from its document. |
+| [**backlog/**](../../backlog/darwin/README.md) | **The work queue: one ticket per pending item.** Its README carries the ticket format, lifecycle and the index in build order; an agent builds an item straight from its ticket. The [backlog overview](../../backlog/README.md) mirrors every application's index: what is being built now and the release in progress, with its build order. |
 | [**MILESTONES.md**](MILESTONES.md) | The record of finished work — what shipped and how it was built. |
 | [**DEVELOPER.md**](DEVELOPER.md) | The module-by-module reference: directories, files, interfaces, build/test commands, recipes. |
 | [**adrs/**](../../adrs/darwin/README.md) | The standing architecture rules, each with its reason and its enforcement. |
@@ -174,19 +174,21 @@ The products: `PS1Core` (`r3000a`, `ps1`, `session`), `EmuKit` (Data's `library`
 ### Where new work is written down
 
 - **A new feature or theme** → first a line in [ROADMAP.md](ROADMAP.md) (and [SPEC.md](SPEC.md) if it changes scope or principles).
-- **Specced** → its own document in [`backlog/`](../../backlog/darwin/README.md), in the table the user names, listed in the index in build order.
-- **Being built** → the agent works straight from the backlog document; its index row is marked 🚧 so parallel sessions see it is taken.
-- **Completed** → recorded in [MILESTONES.md](MILESTONES.md); the backlog document and its row are deleted (see **Documentation and Status**).
+- **Specced** → its own ticket in [`backlog/darwin/`](../../backlog/darwin/README.md), in the table the user names, listed in the index in build order, and in the [backlog overview](../../backlog/README.md#keeping-this-page-true) in the same pass: its release's section (an item of the release in progress also joins **The build order** at its step), or its track's line under Later releases.
+
+  **Written as a ticket**: every backlog document reads like a ticket in markdown, in the [backlog index → Document format](../../backlog/darwin/README.md#document-format)'s sections and order: a `<KEY>-<id> · <title>` heading over a field table that restates the item's index row, then Summary, a user story (steps to reproduce, actual and expected for a bug), Background and numbered Evidence (and Split first for an item marked so), Acceptance criteria, Constraints, Technical approach (a files table), Testing, and tables for Open questions and the Decision log, then Out of scope and Links. It is still the working spec, built from without asking anyone, so the evidence and `file:line` detail stay; the ticket shape never thins them. The index stays the authority: a change to an item's row changes its ticket's header in the same pass.
+- **Being built** → the agent works straight from the ticket; it marks the item's index row 🚧, its ticket's header Status (🚧 In progress), and its row in the [backlog overview](../../backlog/README.md#keeping-this-page-true) (Status 🚧, listed under **Being built now**), so parallel sessions and anyone reading the overview see it is taken. A build that stops without shipping puts all three back.
+- **Completed** → recorded in [MILESTONES.md](MILESTONES.md); the ticket and its row are deleted (see **Documentation and Status**).
 
 ### Working a backlog item
 
-Take the **topmost 🟢 item** of the earliest version table, or the item the user names. Read its document — it is the working spec. Before writing code, resolve its **Open calls**: every `[user]` call answered by the user, every `[default: …]` taken and recorded as a dated decision. One item at a time; when it ships, stop and wait to be asked to continue. A bare "Continue" means: re-read this file, then take the topmost claimable item.
+Take the **topmost 🟢 item** of the earliest version table, or the item the user names, and mark it taken at once (**Being built** above). Read its ticket — it is the working spec. Before writing code, resolve its **Open questions**: every `[user]` question answered by the user, every `[default]` taken and recorded as a dated Decision-log row. One item at a time; when it ships, stop and wait to be asked to continue. A bare "Continue" means: re-read this file, then take the topmost claimable item.
 
 Runs against the user's real games, BIOS files or signing identity are the user's to start: an item that needs one says so, and the agent prepares the run and records its result rather than starting it — unless the user tells it to make the run and gives it the files' paths (2026-11-14). Building and running the references and oracles on open content (homebrew, the open suites, content built in code) is not such a run: the agent does it, under `lib/src/darwin/tools/` or in a scratch folder — and a GPL oracle only unmodified, never reading its source.
 
 ### Decisions and questions
 
-Decisions are dated and attributed ("the user's call, YYYY-MM-DD"). Questions are tagged by owner — `[user]` blocks the build, `[default: …]` is taken and veto-able, `(consumed decision)` is owned elsewhere. Ask only what is genuinely the user's, in plain language.
+Decisions are dated and attributed ("the user's call, YYYY-MM-DD"). Open questions are tagged by owner in their table's Status cell — `[user]` blocks the build, `[default]` is taken and veto-able, `(consumed decision)` is owned elsewhere; an answered one becomes a Decision-log row. Ask only what is genuinely the user's, in plain language.
 
 ### Committing and pushing
 
@@ -274,7 +276,7 @@ Every change satisfies this before merge:
 When a work item ships, in the same change:
 
 1. **Extend [MILESTONES.md](MILESTONES.md)** — goal, what was built, trade-offs, how it was verified.
-2. **Delete the backlog document** and its index row; update any item whose gate it satisfied.
+2. **Delete the ticket** and its index row, and its row in the [backlog overview](../../backlog/README.md#keeping-this-page-true), with its counts, "can start today" and **The build order**'s steps worked out again; every item it gated has its index row and its ticket's header updated (**Blocked by** loses the shipped id, **Status** turns 🟢 Ready when that was its last gate, the id leaves any **Blocks**).
 3. **Update [ROADMAP.md](ROADMAP.md)** — tick the line.
 4. **Update the [Codebase Map](#codebase-map), [DEVELOPER.md](DEVELOPER.md)**, and for a module added, moved or retired: its layer card, the module map and ADR 0002's table.
 5. **Update [SPEC.md](SPEC.md)** only if scope, non-goals or principles changed — with a dated note.

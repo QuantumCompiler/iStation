@@ -1,47 +1,131 @@
 # iStation — Backlog
 
-**The work queue: one document per work item.** Every feature and fix that has been discussed and specced but **not yet built** — the layer between the loose ideas in [ROADMAP.md](../../assistant/darwin/ROADMAP.md) and the shipped record in [MILESTONES.md](../../assistant/darwin/MILESTONES.md). There is no separate TODO file: an agent takes an item from the index below and **implements it straight from its document**.
+**The work queue: one ticket per work item.** Every feature and fix that has been discussed and specced but **not yet built** — the layer between the loose ideas in [ROADMAP.md](../../assistant/darwin/ROADMAP.md) and the shipped record in [MILESTONES.md](../../assistant/darwin/MILESTONES.md). There is no separate TODO file: an agent takes an item from the index below and **implements it straight from its ticket**. The release-by-release view across every application is the [backlog overview](../README.md); this index is the authority on its rows, and every change to it reaches the overview in the same pass ([Keeping this page true](../README.md#keeping-this-page-true)).
 
 ## Lifecycle
 
 1. A feature is **discussed in chat** and gets a line on [ROADMAP.md](../../assistant/darwin/ROADMAP.md) (and a [SPEC.md](../../assistant/darwin/SPEC.md) revision if it changes product shape).
-2. Once specced — seam, files, decisions, open calls — it gets **its own document in its table's subdirectory** (`architecture/`, `maintenance/`, `v<x.y.z>/`; kebab-case filename), listed in the index in build order. The subdirectory is created with a table's first item.
-3. When an agent **takes** it (named, or via bare "Continue": the topmost 🟢 row of the earliest version table), the document **is** the working spec: its **Open calls** are resolved first, its row is marked 🚧, and it is built. One item at a time.
-4. When it **ships**, the work is recorded in MILESTONES.md and the document is **deleted, with its index row** — a completed item never remains here. Items whose gate it satisfied are updated in the same pass.
+2. Once specced — files, decisions, open questions — it gets **its own ticket in its table's subdirectory** (`architecture/`, `maintenance/`, `v<x.y.z>/`, or the same under `macos/` or `ios/` for one OS; kebab-case filename), written in the [Document format](#document-format), listed in the index in build order. The subdirectory is created with a table's first item. The same pass adds it to the [backlog overview](../README.md#keeping-this-page-true): its release's section (an item of the release in progress also joins **The build order** at its step), or its track's line under Later releases.
+3. When an agent **takes** it (named, or via bare "Continue": the topmost 🟢 row of the earliest version table), it is marked taken first, in three places — its index row 🚧, its header's Status (🚧 In progress), and its row in the [backlog overview](../README.md#keeping-this-page-true) (Status 🚧, listed under **Being built now**) — then its **Open questions** are resolved, and the ticket **is** the working spec. One item at a time.
+4. When it **ships**, the work is recorded in MILESTONES.md and the ticket is **deleted, with its index row** — a completed item never remains here. In the same pass, every item it gated has its index row and its ticket's header updated: **Blocked by** loses the shipped id, **Status** turns 🟢 Ready when that was its last gate, and the shipped id leaves any **Blocks**. Its row leaves the overview too, with the counts, "can start today" and **The build order**'s steps worked out again.
 5. When a **version's table empties**, it is retired at the pre-merge docs pass. The standing **Architecture** and **Maintenance** tables are never retired.
 
 **The standing invariant:** every document in this directory is pending work.
 
 ## Document format
 
-Every item follows this shape (sections in order; omit one only when it is genuinely empty):
+Every item reads like a ticket in markdown: a header of fields, then a story, the evidence, and tables for the files, the open questions and the decisions. It is still the **working spec** an agent builds from without asking anyone. Sections in this order; omit one only when it is genuinely empty (the Open questions table instead holds one row, `None open`):
 
 ```markdown
-# <Item title>
+# IST-<id> · <Item title>
 
-**What / why.** <What it delivers and why — concrete enough to build from, with its evidence (file:line, measurements). Too big for one session → **split first**, listing the sub-documents.>
+| Field | Value |
+|---|---|
+| **Type** | <🐞 Bug · ✨ Feature · 🛠️ Task> |
+| **Project** | iStation: the Apple apps |
+| **Status** | <the index row's Status: 🟢 Ready · 🔒 Blocked · 🚧 In progress · ❌ Cancelled> |
+| **Fix version** | <vX.Y.Z · Maintenance (any time) · Architecture> |
+| **Component** | <the area it changes: a module, a command family, a screen> |
+| **Labels** | <2–4 kebab-case labels in backticks; `split-first` when the item is split first> |
+| **Epic** | <Track N · <the track's name>, or — for a table with no track> |
+| **Blocked by** | <each gate, linked> or — |
+| **Blocks** | <each item gated on this one, linked> or — |
+| **Reporter** | <who or what raised it: the user, a spike (dated), an audit, a bug report> |
+| **Created** | <YYYY-MM-DD: the earliest date the document records> |
 
-**Core constraint(s).** <The invariants and compatibility it must honor.>
+---
 
-**Seam + files.** <The layer and module(s), the interfaces it extends, the planned files and tests.>
+## Summary
 
-**Reference.** <In-house precedents and prior art, and each deliberate divergence.>
+<One to three sentences: what is wrong or missing, and what the item delivers.>
 
-**Decisions made** (dated):
-- YYYY-MM-DD: <decision> (<whose call>)
+## Description
 
-**Open calls:**
-- [user] <a user-owned decision — blocks the build until answered>
-- [default: <recommendation>] <agent-decidable; taken, recorded, veto-able>
-- (consumed decision) <owned by <item>; not reopened>
+### User story
 
-**Guardrail(s).** <What is tested so the change can't regress silently.>
+**As** <who>, **I want** <the capability>, **so that** <the outcome>.
 
-**Acceptance criteria:**
-- [ ] <observable outcome>
+### Steps to reproduce
 
-**Scope note.** <Earmarked for <version> / Maintenance / Architecture; gated on <id>; out of scope.>
+<🐞 Bug only, from what was actually seen: 1. … 2. …>
+
+### Actual result
+
+<🐞 Bug only.>
+
+### Expected result
+
+<🐞 Bug only.>
+
+### Background
+
+<The context that is not evidence: history, how the item came about, the design's shape in prose.>
+
+### Evidence
+
+<Numbered: every measurement, probe, quote and `file:line`, each dated with its method ("measured, not guessed"). Root cause, blast radius, what already works and a spike's walls (**W3 — …**) are bold-led items here.>
+
+### Split first
+
+<Only when the item is marked split first: the sub-documents the grooming must produce.>
+
+## Acceptance criteria
+
+- [ ] **Given** <state>, **when** <action>, **then** <observable outcome that means "done">.
+- [ ] <A criterion that is not a behaviour — suite green, a doc updated — stays a plain check.>
+
+## Constraints
+
+- **<Short name.>** <A rule the design must not violate: an invariant it touches, compatibility it must keep, with its ADR or source.>
+
+## Technical approach
+
+Paths under `<common root>`. <one line, when the paths share one>
+
+| File | Change |
+|---|---|
+| `path/to/file` | <what changes there> |
+
+<Prose the table cannot hold: an interface sketch, a protocol shape, a worked example.>
+
+**Reference.** <Optional: the in-house precedents and external prior art, with each deliberate divergence.>
+
+**Docs when it ships:** <Optional: the documents the build updates.>
+
+## Testing
+
+<One line on the hermetic rule, when one applies.>
+
+- **<Test suite or check.>** <What it pins so the change can't regress silently.>
+- **Gate:** <the command that proves it, when the item names one.>
+
+## Open questions
+
+| Question | Status | Answer |
+|---|---|---|
+| <a question to resolve before building> | `[user]` · `[default]` · `(consumed decision)` | <the recommendation, the default in full, or the item that owns it> |
+
+## Decision log
+
+| Date | Decision | Whose call |
+|---|---|---|
+| <YYYY-MM-DD> | <a decision and its reason> | <the user · default · the spec · the spike · the item's build · —> |
+
+## Out of scope
+
+- <each exclusion>
+
+## Links
+
+- **Blocked by:** … · **Blocks:** … · **Sibling:** … · **Relates to:** … · **Reverses / Follows from / Follow-on:** …
 ```
+
+- **The key** names the queue: `IST` here, followed by the item's id from the index (`IST-1a`, `IST-M3`). The title words are the index row's.
+- **The header restates the index row.** Status, Fix version, Blocked by and Blocks say what the row says; **the index stays the authority**, so any change to a row (a status, a move to another table, a gate added or satisfied) changes the ticket's header in the same pass, with the Epic and the key-id title when a move changes them.
+- **The Status cell of an open question** is one of three tags: `[user]` (a genuinely user-owned decision: **blocks the build** until answered); `[default]` (the Answer is the recorded default: the agent takes it, records it as a dated Decision-log row, and the user may veto); `(consumed decision)` (owned by another item, named in the Answer). An answered question leaves the table and becomes a Decision-log row.
+- **Type** is 🐞 Bug for behaviour that is wrong today, ✨ Feature for a new capability, 🛠️ Task for upkeep with no user-visible change. A bug's steps come only from what was actually seen.
+- **Line references into other backlog documents** name the document and its section, never a line number, since documents are re-shaped; line references into source code stay.
+- **Whose call** says "the user", never a name.
 
 ## Index
 
@@ -52,10 +136,10 @@ Every item follows this shape (sections in order; omit one only when it is genui
 | **#** | The item's identity, never reused. A release item takes a track number and letter (`1a, 1b, …`): joining a release whose pending items share a track, it takes that track's next letter ever assigned; a new theme takes the next track number ever used. Standing items take the next `M<n>`/`A<n>`. |
 | **Item** | Plain title — em dash — one-line description. |
 | **Version** | The release, or `arch.`/`maint.` — kept in every table so a row keeps its meaning when it moves. |
-| **File** | The document, linked into its table's subdirectory. |
-| **Status** | 🟢 workable now · 🔒 blocked on the ids named · 🚧 in progress · ❌ cancelled. |
+| **File** | The ticket, linked into its table's subdirectory. |
+| **Status** | 🟢 workable now · 🔒 blocked on the ids named (another application's as `<folder> <id>`, its backlog folder's name, e.g. `backend 3a`) · 🚧 in progress · ❌ cancelled. |
 
-Rows are in suggested build order. **Gates** name only pending items; an item builds on everything shipped plus its gate chain; no cycles. **Split first** items are groomed into their sub-documents before anyone builds. Moving an item between tables is a `git mv`, its row, its Version cell and its links. Same-table links are bare filenames; cross-table links `../<table-dir>/<file>`; links out of the backlog climb to `lib/documentation/` — `../../../assistant/darwin/…` from a table's directory, one `../` more from an OS folder's (this index itself: `../../assistant/darwin/…`).
+Rows are in suggested build order (across every application, the [backlog overview](../README.md#the-build-order)'s **The build order** sorts the release in progress into steps). **Gates** name only pending items; an item builds on everything shipped plus its gate chain; no cycles. **Split first** items are groomed into their sub-documents before anyone builds. Moving an item between tables is a `git mv`, its row, its Version cell, its header and its links. Same-table links are bare filenames; cross-table links `../<table-dir>/<file>`; links out of the backlog climb to `lib/documentation/` — `../../../assistant/darwin/…` from a table's directory, one `../` more from an OS folder's (`macos/`, `ios/`, which hold an item for one OS alone, listed in this same index; this index itself: `../../assistant/darwin/…`).
 
 **Ids spent so far:** track 1 (`1a`), track 2 (`2a`–`2e`, cancelled), track 3 (`3a`–`3g`), track 4 (`4a`–`4f`), track 5 (`5a`–`5o`), track 6 (`6a`–`6j`), track 7 (`7a`–`7c`), track 8 (`8a`–`8d`); `M1`, `M2` (cancelled), `M3`, `M4`; `A1` (cancelled), `A2`.
 
