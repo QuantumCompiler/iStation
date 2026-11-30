@@ -21,6 +21,20 @@ func countingBIOS() -> [UInt8] {
     ], size: PS1Bus.biosSize)
 }
 
+/// A 512 KB BIOS image that counts as `countingBIOS()` does and, each count, fills VRAM's first 16 pixels
+/// with its low 24 bits as the colour (GP0(02h), written to GP0's port), so every frame's VRAM differs
+/// from the last too.
+func drawingBIOS() -> [UInt8] {
+    image(of: [
+        MIPS.mtc0(zero, 12), MIPS.lui(s0, 0x8000), MIPS.lui(t3, 0x1F80),
+        MIPS.lui(a0, 0x0200), MIPS.lui(a1, 1), MIPS.ori(a1, a1, 16), // the fill's command, and its size: 16 × 1
+        MIPS.addiu(t1, t1, 1), MIPS.sw(t1, 0, s0),
+        MIPS.sll(a2, t1, 8), MIPS.srl(a2, a2, 8), MIPS.or(a2, a2, a0),
+        MIPS.sw(a2, 0x1810, t3), MIPS.sw(zero, 0x1810, t3), MIPS.sw(a1, 0x1810, t3),
+        MIPS.beq(zero, zero, -9), MIPS.nop,
+    ], size: PS1Bus.biosSize)
+}
+
 /// A BIOS image of the wrong size: 1,000 bytes, not 512 KB.
 let wrongSizeBIOS = [UInt8](repeating: 0, count: 1000)
 

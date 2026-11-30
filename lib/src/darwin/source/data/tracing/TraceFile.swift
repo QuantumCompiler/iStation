@@ -79,7 +79,7 @@ extension TraceRecord {
             bytes.append(FrameRecord.tag)
             bytes.appendLittleEndian(record.frame)
             bytes.appendLittleEndian(record.ramChecksum)
-            bytes.appendLittleEndian(record.imageChecksum)
+            bytes.appendLittleEndian(record.vramChecksum)
             bytes.appendLittleEndian(record.audioChecksum)
         }
     }
@@ -233,7 +233,7 @@ public final class TraceReader {
         default:
             return .frame(FrameRecord(
                 frame: load(UInt64.self, at: start), ramChecksum: load(UInt64.self, at: start + 8),
-                imageChecksum: load(UInt64.self, at: start + 16), audioChecksum: load(UInt64.self, at: start + 24)
+                vramChecksum: load(UInt64.self, at: start + 16), audioChecksum: load(UInt64.self, at: start + 24)
             ))
         }
     }

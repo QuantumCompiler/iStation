@@ -395,7 +395,9 @@ extension GPU {
     /// ProjectPSX finishes one (`:613–619`, `:856–862`, `:726–732`), blended over the pixel there when
     /// `blends` (`handleSemiTransp`, `:1173–1200`), then dithered when `dithers`, then written as 15 bits
     /// with `bit15` and GP0(E6h)'s mask bit. Dithering after the blend is iStation's own order, which
-    /// psx-spx doesn't state, for 8b's comparison with SwanStation to settle.
+    /// psx-spx doesn't state. 8b's comparison found SwanStation dithering the front colour before the
+    /// blend (`gpu-check-image drawn`'s GP0(32h) triangle, 2026-11-29); with psx-spx silent, the order
+    /// stays and the difference is listed.
     @inline(__always)
     func plot(x: Int, y: Int, red: Int, green: Int, blue: Int, blends: Bool, dithers: Bool, bit15: UInt16) {
         var red = red, green = green, blue = blue

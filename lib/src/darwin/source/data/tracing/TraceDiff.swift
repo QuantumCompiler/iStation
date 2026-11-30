@@ -81,7 +81,7 @@ public enum TraceDiff {
         case (.frame(let x), .frame(let y)):
             compare("frame", x.frame, y.frame)
             compare("ramChecksum", x.ramChecksum, y.ramChecksum)
-            compare("imageChecksum", x.imageChecksum, y.imageChecksum)
+            compare("vramChecksum", x.vramChecksum, y.vramChecksum)
             compare("audioChecksum", x.audioChecksum, y.audioChecksum)
         default:
             fields.append("kind")

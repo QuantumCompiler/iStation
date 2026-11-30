@@ -55,14 +55,16 @@ One record per video frame, at the end of the frame: what every source, SwanStat
 |---|---|---|
 | 0 | 8 | frame number, from 0 at power-on |
 | 8 | 8 | FNV-1a 64 over the 2 MB of guest RAM, byte by byte |
-| 16 | 8 | FNV-1a 64 over the displayed image, or `0` when the source has no picture |
+| 16 | 8 | FNV-1a 64 over VRAM's 1 MB: its 1024 × 512 halfwords, row by row from (0, 0), each as its two little-endian bytes |
 | 24 | 8 | FNV-1a 64 over the frame's audio samples, or `0` when there are none |
 
-Until v0.1.0 defines the image's pixel format and v0.2.0 the audio's, those two checksums are compared only between sources that write them the same way; RAM is the gate's measure.
+**VRAM's checksum** (v0.1.0 item 8b, 2026-11-29) reads VRAM as psx-spx lays it out: halfword (x, y) is the 2 bytes at offset 2 × (1024y + x), the low byte first — a 15-bit pixel, red in bits 0–4, green 5–9, blue 10–14, and the mask bit, 15. A zeroed VRAM, as a GPU powers on, gives `0xA96777069D622325`. The field was the displayed image's checksum until then, and the format's version stays 1: every writer wrote `0` there, so no trace written before means anything else by it. The displayed picture isn't checksummed: it is cut from VRAM, and SwanStation hands its frames over in a pixel format and crop of its own choosing. TraceKit's `VRAMChecksum.of(_:)` is the one way the Swift writers — `istation-run run` and the Tools pane's recorder — take it. A source that has no VRAM writes `0`.
+
+Until v0.2.0 defines the audio's format, its checksum is compared only between sources that write it the same way. RAM and VRAM are v0.1.0's gate's measures.
 
 ## Divergence
 
-Two traces of the same granularity are compared record by record; the **first divergence** is the first index at which the records differ in kind or in any field, or at which one trace has ended. `TraceDiff` names the differing fields (`pc`, `word`, `cycles`, `registerChecksum`; `gpr[n]`, `hi`, `lo`, `sr`, `cause`, `epc`; `frame`, `ramChecksum`, `imageChecksum`, `audioChecksum`; `kind`; `end of trace`). A flag ignores cycle counts where two consoles' timings are known to differ: only v0.0.1's gate uses it, for the Swift console's instructions against ProjectPSX's, whose devices run three times faster; every other comparison, the CPU check included, compares cycles.
+Two traces of the same granularity are compared record by record; the **first divergence** is the first index at which the records differ in kind or in any field, or at which one trace has ended. `TraceDiff` names the differing fields (`pc`, `word`, `cycles`, `registerChecksum`; `gpr[n]`, `hi`, `lo`, `sr`, `cause`, `epc`; `frame`, `ramChecksum`, `vramChecksum`, `audioChecksum`; `kind`; `end of trace`). A flag ignores cycle counts where two consoles' timings are known to differ: only v0.0.1's gate uses it, for the Swift console's instructions against ProjectPSX's, whose devices run three times faster; every other comparison, the CPU check included, compares cycles.
 
 ## A checkpoint file
 

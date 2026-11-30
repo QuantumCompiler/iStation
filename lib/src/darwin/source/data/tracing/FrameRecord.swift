@@ -9,15 +9,17 @@ public struct FrameRecord: Equatable, Sendable {
     public var frame: UInt64
     /// FNV-1a 64 over the 2 MB of guest RAM at the end of the frame.
     public var ramChecksum: UInt64
-    /// FNV-1a 64 over the displayed image, or 0 when the source has no picture.
-    public var imageChecksum: UInt64
+    /// FNV-1a 64 over VRAM's 1 MB at the end of the frame: its 1024 × 512 halfwords, row by row from
+    /// (0, 0), each little-endian (`VRAMChecksum`).
+    public var vramChecksum: UInt64
     /// FNV-1a 64 over the frame's audio samples, or 0 when there are none.
     public var audioChecksum: UInt64
 
-    public init(frame: UInt64, ramChecksum: UInt64, imageChecksum: UInt64, audioChecksum: UInt64) {
+    /// A frame's record, from its number and its three checksums.
+    public init(frame: UInt64, ramChecksum: UInt64, vramChecksum: UInt64, audioChecksum: UInt64) {
         self.frame = frame
         self.ramChecksum = ramChecksum
-        self.imageChecksum = imageChecksum
+        self.vramChecksum = vramChecksum
         self.audioChecksum = audioChecksum
     }
 

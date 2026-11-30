@@ -1710,3 +1710,73 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
 - 2026-11-22: the GPU's document takes its own row ahead of 6b, as core work for a session that has read no GPL emulator's source (the default, confirmed by the user).
 - 2026-11-29: 6b's split into 8a, 8b and 6b, the GPU one item, track 8 (the user's call).
 - 2026-11-29: one 16-bit VRAM; dithering from psx-spx; GP0 decoded a word at a time; everything else as ProjectPSX does it (the defaults, confirmed by the user).
+
+## Milestone AB — VRAM against SwanStation
+
+**Goal.** ROADMAP v0.1.0's fourth line, item 8b from 6b's split (2026-11-29): each frame's VRAM recorded from the Swift console, ProjectPSX and SwanStation, and the three compared. This is the measure behind v0.1.0's gate, "VRAM matching SwanStation's frame by frame", and the oracle check of 8a's GPU.
+
+**Built** (8b, 2026-11-29):
+- **The contract** ([trace-formats.md](../../reference/darwin/trace-formats.md)): the frame record's third field is VRAM's checksum, FNV-1a 64 over its 1 MB — 1024 × 512 halfwords, each its 2 little-endian bytes, row by row from (0, 0). The format stays version 1, since every writer wrote 0 there. TraceKit's `FrameRecord.vramChecksum` (renamed from `imageChecksum`), `TraceDiff`'s field `vramChecksum`, and one helper both writers use, `VRAMChecksum.of(_:)` over `FNV1a64.add(halfwords:)`.
+- **The Swift console** (`tools/istation-run`):
+  - every frame record's VRAM checksum, from `GPU.withVRAM(_:)`;
+  - `run --vram-dump <file>`;
+  - `frames`, which prints VRAM's columns after RAM's;
+  - `vram-diff <left> <right>`: how many pixels differ, the first one's x, y and both values, and the rectangle bounding them; exit 0 identical, 1 different, 2 a bad argument or a file that isn't 1 MB;
+  - `gpu-check-image <out> flat|drawn`, two 512 KB images built in code (`GPUCheck.swift`). `flat` holds a fill, an upload, a copy and flat rectangles. `drawn` holds shaded triangles, a 4-bit textured triangle and rectangle, a semi-transparent quad, a dithered blended triangle, lines and a shaded polyline. Each writes SR first, waits for the first vertical blank, draws, then idles.
+- **The Tools recorder**: `withVRAM(_:)` on `PS1TracingConsole` and `RecordingConsole`, beside `withRAM(_:)`. The Tools pane's recorder writes the same checksum `istation-run` does.
+- **ProjectPSX** (`tools/projectpsx-trace`): `trace.patch` and the host pass each frame record VRAM's halfwords. Its 32-bit copy is converted with its own `VRAM.GetPixelBGR555` through two small hooks, into a buffer allocated once. It also gains `run.sh --vram-dump`, which writes no dump when ProjectPSX throws. `build.sh` applies the patch by its absolute path, since the clone may be a link.
+- **SwanStation** (`tools/swanstation-oracle/frontend.c`, libretro's public API only):
+  - `retro_serialize` after each frame, into a buffer allocated once, when a trace or a dump is asked for. Only the 1 MB at the calibrated offset is read.
+  - `--calibrate` runs the frontend's own image built in code — SR written, a fill and an upload — and finds both in the state exactly once.
+  - `build.sh` writes `.build/vram-calibration` on every build: the offset, the state's size and the core's path.
+  - A run refuses to start without a calibration, or with another core, and stops if the state's size changes.
+  - `--vram-dump` writes the 1 MB.
+  - Options: `GPU_UseThread = false` and `GPU_DisableInterlacing = false`, and every other option keeps the frontend's rule.
+  - `build.sh` configures CMake on `.build`'s physical path, rebuilding the core's folder when that path changes.
+- **The gate** (`tools/gate/run.sh`): `frames.tsv` gains VRAM's columns. For each source, `report.md` gives the frames whose VRAM matches SwanStation's and the first that doesn't. At that frame each console reruns to dump VRAM, and `vram-diff` names the first differing pixel. A checksum of 0, from a tool built before 8b, never counts as agreement. The preflight asks for the oracle's calibration.
+- **Tests**:
+  - `ChecksumTests`: an empty VRAM gives `0xA96777069D622325` and a known pattern `0x864A95634CEDE325`, each worked out by a reference FNV in the test, and halfwords are hashed low byte first;
+  - `TraceDiffTests` and `TraceFileTests`: the field's name and its bytes at offset 16;
+  - the tracing console's traces matching `istation-run`'s, over a program that fills VRAM every frame, and `withVRAMReadsTheGPUsVRAM`;
+  - the Tools recorder's frame records equal to `istation-run`'s (`itsFrameRecordsAreIstationRuns`).
+- **Docs**: the reference; the four tools' READMEs; DEVELOPER.md (the GPU checks' commands, the tests' rows, the `ps1`, `session` and `tracing` entries).
+
+**Trade-offs.**
+- **The state's size is a fixed 11 MiB**, which looks like a capacity, so the size check can't see VRAM move inside it. A moved offset reads as disagreement on the calibration's own pattern, never as agreement, and the calibration is rerun on every build and tied to its core.
+- **Serializing costs about 4 ms a frame**, only when a trace or a dump is asked for.
+- **ProjectPSX needs SR written** before a program's stores land: it treats the cache as isolated until then. Programs built in code write it first.
+- **ProjectPSX isn't the VRAM measure.** It never dithers and blends in its 32-bit copy: on `drawn` it differs from SwanStation on 11,926 pixels and from the Swift console on 10,661, and those differences are its own.
+
+**Verified** (8b, 2026-11-29, an M3 Max, on images built in code, never a Sony file):
+- **The calibration**: offset 2,628,772 in a state of 11,534,336 bytes, found exactly once, the probe's. A run without it exits 1 and names `build.sh`; a wrong size stops at the first frame; another core is refused.
+- **The probe's image** (SR written, a fill and an upload): ProjectPSX and SwanStation gave the same checksum, `0xA1D3812F922E0FD5`, on all 5 frames, with byte-identical frame traces and 1 MB dumps.
+- **`flat`, 60 frames**: all three agree on every frame. Frame 0 is the empty VRAM's `a96777069d622325`, from frame 1 `3c9d5a927a0c0b85`.
+- **`drawn`, 60 frames**: all three agree on frame 0. From frame 1 the Swift console differs from SwanStation on 5,338 pixels, the first at x 30, y 15, in the four ways listed below. Everything else agrees exactly: the dithered lines, the textured rectangle, the blended quad over the fill, and which pixels every primitive covers.
+- **The gate**, run end to end with each image in place of a BIOS: `flat` reported 60 of 60 frames for each source, and `drawn` its first difference at frame 1 with the same pixel counts. Its new parts were also run alone on hand-written tables — a trace cut short, one unreadable, all-zero frames, no frames.
+- **The full run**: `lib/scripts/cicd.sh --test` passed on the squashed change in the main checkout: the strict build, then 890 tests in 18 runs, up from 884 (`ArchitectureTests` 47).
+- **Review.** An independent review found nothing Critical and no defect in the code. Its Important finding was the ship itself — one commit, this entry, the listing, the dated frame-1 ruling, the document and its row, ROADMAP's tick — done here. Its Minor findings are closed:
+  - a zero checksum read as agreement;
+  - ProjectPSX's dump was written after a throw;
+  - the size check's limit wasn't said, and the calibration wasn't tied to its core;
+  - the review corrected the line difference to steep lines, not polylines.
+  One Minor waits for 6b's design change, so the canvas is synced once: the design's Contract row C44 still says `frames` prints RAM's checksum alone.
+
+**Known gaps** — the Swift console against SwanStation on `drawn`, each listed under the 2026-11-29 decision because psx-spx doesn't settle it, and left for v0.1.0's gate:
+1. **Gouraud colour rounding** (about 2,770 pixels): the shaded triangles' colours sit one 5-bit step lower in places. Which pixels are drawn is identical, so the top-left rule and the clip agree. psx-spx gives no rounding rule.
+2. **Texture-coordinate interpolation** on GP0(24h) (about 2,130 pixels): another texel is chosen, at times the transparent one, which moves the transparent diagonal; differences reach 31 in a channel. psx-spx doesn't say how U and V are stepped.
+3. **Dithering against the blend** (396 of a triangle's 1,056 pixels): SwanStation matches dithering before the blend on every pixel; the Swift console blends, then dithers (8a's reading). psx-spx's dithering and semi-transparency sections never name each other.
+4. **Steep lines' stepping** (39 pixels): on the polyline's steep segment, (138, 204) to (188, 144), a few pixels sit one column over and some colours one step off. The horizontal, vertical and shallow lines agree. psx-spx gives no line algorithm.
+
+**Rulings** (8b, 2026-11-29, the implementers', for veto):
+- The programs built in code draw after the first vertical blank, in frame 1, not in frame 0 as the spec's guardrail said. In SwanStation, reading GPUSTAT within a few thousand cycles of power-on put frame 0's record ahead of the commands, so frame 0 is now empty on all three.
+- `drawn` gains a dithered, blended triangle (GP0(32h)), the one primitive that shows the order 8a left open.
+- `frames` prints every trace's RAM column, then every VRAM column, so the gate's columns 2 and 3 keep their meaning.
+- `withVRAM` stays out of `personalOnlySymbols`, as `withRAM` does: `GPU.withVRAM` is release API.
+- `vram-diff` prints the count and first pixel on one line, the bounding rectangle on the next.
+- The oracle's calibration rejects a pattern found more or less than once, or with the fill's colour just outside the fill, and fails if the core stops declaring either GPU option.
+- `flat` uses no mask bits and only colours whose low 3 bits are 0, so ProjectPSX's 32-bit copy converts back exactly.
+
+**Decisions consumed** (8b):
+- 2026-11-14: the boot's guest RAM matching SwanStation's frame by frame moved to v0.1.0 (the user's call), whose gate also asks for VRAM.
+- 2026-11-29: placed in v0.1.0 as track 8's second item, from 6b's split (the user's call).
+- 2026-11-29: the frame record's third field becomes VRAM's checksum; SwanStation's VRAM read from its serialized state at a calibrated offset; its two GPU options answered for the hardware's VRAM; a difference fixed where psx-spx agrees with SwanStation, else listed (the defaults, confirmed by the user).

@@ -22,7 +22,7 @@ index d21abe6..5510600 100644
              uint i = address >> 29;
              uint addr = address & RegionMask[i];
 diff --git a/ProjectPSX/Core/CPU.cs b/ProjectPSX/Core/CPU.cs
-index ff143fd..9608bbf 100644
+index ff143fd..0273d5c 100644
 --- a/ProjectPSX/Core/CPU.cs
 +++ b/ProjectPSX/Core/CPU.cs
 @@ -113,6 +113,13 @@ namespace ProjectPSX {
@@ -41,10 +41,10 @@ index ff143fd..9608bbf 100644
              //  mips.disassemble(instr, PC_Now, PC_Predictor);
 diff --git a/ProjectPSX/Core/IStationTrace.cs b/ProjectPSX/Core/IStationTrace.cs
 new file mode 100644
-index 0000000..70e909c
+index 0000000..c3bcab8
 --- /dev/null
 +++ b/ProjectPSX/Core/IStationTrace.cs
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,134 @@
 +// SPDX-License-Identifier: MIT
 +// SPDX-FileCopyrightText: 2026 iStation contributors
 +//
@@ -74,6 +74,14 @@ index 0000000..70e909c
 +        /// <summary>Both controller slots empty, as on the Swift console and SwanStation's oracle: ProjectPSX
 +        /// always builds a digital pad and a memory card, which would answer the BIOS's polls.</summary>
 +        public static bool portsEmpty = true;
++        /// <summary>VRAM as the trace format checksums it: 1024 × 512 halfwords of 1555, each as its 2
++        /// little-endian bytes, row by row from (0, 0). Converted at each frame record from ProjectPSX's
++        /// 32-bit VRAM, which is what it draws into (its 16-bit copy holds only uploads), by its own
++        /// GetPixelBGR555. Allocated once.</summary>
++        public static readonly byte[] vram1555 = new byte[VRAM.Width * VRAM.Height * 2];
++        /// <summary>Set for --vram-dump: VRAM is converted at every frame record, the frame trace's or
++        /// not, so the last one's is there to write.</summary>
++        public static bool keepVram;
 +
 +        /// <summary>ProjectPSX's TTY() test, on the PC about to run: A(3Ch) and B(3Dh), putchar.</summary>
 +        internal static void Putchar(uint pc, uint r9, uint r4) {
@@ -139,31 +147,53 @@ index 0000000..70e909c
 +            }
 +        }
 +
-+        /// <summary>A frame record: called by the host at each vertical blank, with guest RAM. No picture or sound.</summary>
-+        public static void Frame(ReadOnlySpan<byte> ram) {
-+            if (frames == null) return;
++        static ulong Checksum(ReadOnlySpan<byte> bytes) {
 +            ulong hash = offsetBasis;
-+            foreach (byte b in ram) hash = (hash ^ b) * prime;
++            foreach (byte b in bytes) hash = (hash ^ b) * prime;
++            return hash;
++        }
++
++        /// <summary>Converts the GPU's VRAM into vram1555, pixel by pixel through VRAM.GetPixelBGR555.</summary>
++        public static void ConvertVram(VRAM vram) {
++            int i = 0;
++            for (int y = 0; y < VRAM.Height; y++) {
++                for (int x = 0; x < VRAM.Width; x++) {
++                    ushort pixel = vram.GetPixelBGR555(x, y);
++                    vram1555[i++] = (byte)pixel;
++                    vram1555[i++] = (byte)(pixel >> 8);
++                }
++            }
++        }
++
++        /// <summary>A frame record: called by the host at each vertical blank, with guest RAM and the GPU's
++        /// VRAM. No sound.</summary>
++        public static void Frame(ReadOnlySpan<byte> ram, VRAM vram) {
++            if (frames == null && !keepVram) return;
++            ConvertVram(vram);
++            if (frames == null) return;
 +            frames.Write((byte)0x03);
 +            frames.Write(frameNumber++);
-+            frames.Write(hash);
-+            frames.Write(0UL);
-+            frames.Write(0UL);
++            frames.Write(Checksum(ram));
++            frames.Write(Checksum(vram1555));
++            frames.Write(0UL); // no sound until v0.2.0
 +        }
 +    }
 +}
 diff --git a/ProjectPSX/Core/ProjectPSX.cs b/ProjectPSX/Core/ProjectPSX.cs
-index 22e9d1d..38a3e37 100644
+index 22e9d1d..bc3a33c 100644
 --- a/ProjectPSX/Core/ProjectPSX.cs
 +++ b/ProjectPSX/Core/ProjectPSX.cs
-@@ -13,6 +13,7 @@ namespace ProjectPSX {
+@@ -13,8 +13,10 @@ namespace ProjectPSX {
  
          private CPU cpu;
          private BUS bus;
 +        public BUS Bus => bus; // iStation trace logging: the host reads guest RAM at each vertical blank
          private CDROM cdrom;
          private GPU gpu;
++        public GPU Gpu => gpu; // iStation trace logging: the host reads VRAM at each vertical blank
          private SPU spu;
+         private JOYPAD joypad;
+         private TIMERS timers;
 diff --git a/ProjectPSX/Devices/CDROM/CD.cs b/ProjectPSX/Devices/CDROM/CD.cs
 index 26a3361..988f19c 100644
 --- a/ProjectPSX/Devices/CDROM/CD.cs
@@ -189,6 +219,18 @@ index 7e274a0..a0e2119 100644
                  Console.ResetColor();
                  break;
              default:
+diff --git a/ProjectPSX/Devices/GPU/GPU.cs b/ProjectPSX/Devices/GPU/GPU.cs
+index 6676915..6d6f42e 100644
+--- a/ProjectPSX/Devices/GPU/GPU.cs
++++ b/ProjectPSX/Devices/GPU/GPU.cs
+@@ -21,6 +21,7 @@ namespace ProjectPSX.Devices {
+         private IHostWindow window;
+ 
+         private VRAM vram = new VRAM(); //Vram is 8888 and we transform everything to it
++        public VRAM Vram => vram; // iStation trace logging: VRAM, read back as 1555 by its own GetPixelBGR555
+         private VRAM1555 vram1555 = new VRAM1555(); //an un transformed 1555 to 8888 vram so we can fetch clut indexes without reverting to 1555
+ 
+         private int[] color1555to8888LUT;
 diff --git a/ProjectPSX/Devices/Input/JOYPAD.cs b/ProjectPSX/Devices/Input/JOYPAD.cs
 index 54007ee..8db2177 100644
 --- a/ProjectPSX/Devices/Input/JOYPAD.cs

@@ -32,7 +32,7 @@ public protocol ConsoleRecorder: SendableMetatype {
 }
 
 /// A recording's console as its recorder reads it between frames — its frame, its tracer, its debug
-/// values and its RAM — never its controls: `ConsoleRecording` alone powers it on and runs it.
+/// values, its RAM and its VRAM — never its controls: `ConsoleRecording` alone powers it on and runs it.
 public struct RecordingConsole<Tracer: R3000ATracer> {
     private let console: PS1TracingConsole<Tracer>
 
@@ -51,6 +51,12 @@ public struct RecordingConsole<Tracer: R3000ATracer> {
     /// Guest RAM's 2 MB, read-only, for a frame record's checksum (`PS1TracingConsole.withRAM(_:)`).
     public func withRAM<Result>(_ body: (UnsafeRawBufferPointer) throws -> Result) rethrows -> Result? {
         try console.withRAM(body)
+    }
+
+    /// VRAM's 1024 × 512 halfwords, read-only, for a frame record's VRAM checksum
+    /// (`PS1TracingConsole.withVRAM(_:)`).
+    public func withVRAM<Result>(_ body: (UnsafeBufferPointer<UInt16>) throws -> Result) rethrows -> Result? {
+        try console.withVRAM(body)
     }
 }
 

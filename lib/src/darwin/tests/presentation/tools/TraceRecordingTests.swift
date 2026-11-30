@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
 #if PERSONAL_BUILD
+import BusinessPS1
+import BusinessR3000A
 import DataTracing
 import Foundation
 @testable import PresentationTools
@@ -10,7 +12,8 @@ import Testing
 
 /// One recording, run in-process on a tracing console of its own over a BIOS image built in code, as
 /// `istation-run run` records one: TraceKit's instruction records with a full state at the interval, a
-/// frame record each frame, and the run's report in the tool's words. Every file is in a `Sandbox`.
+/// frame record each frame with RAM's and VRAM's checksums, and the run's report in the tool's words.
+/// Every file is in a `Sandbox`.
 @Suite("Trace recording") struct TraceRecordingTests {
     let sandbox: Sandbox
     let folder: URL
@@ -58,8 +61,31 @@ import Testing
         let frames = try records(trace).compactMap { if case .frame(let record) = $0 { record } else { nil } }
         #expect(frames.map(\.frame) == [0, 1, 2])
         #expect(Set(frames.map(\.ramChecksum)).count == 3)
-        #expect(frames.allSatisfy { $0.imageChecksum == 0 && $0.audioChecksum == 0 })
+        // The image draws nothing: VRAM's checksum is a zeroed VRAM's (FNV-1a over 1 MB of zeros), not 0.
+        #expect(frames.allSatisfy { $0.vramChecksum == 0xA967_7706_9D62_2325 && $0.audioChecksum == 0 })
         #expect(!exists(TraceOptions.instructionTrace(in: folder)))
+    }
+
+    @Test("A recording's frame records are istation-run's: each frame's RAM and VRAM checksums a PS1Machine's over the same image")
+    func itsFrameRecordsAreIstationRuns() async throws {
+        let bios = drawingBIOS(), frames = 3
+        guard case .finished = await record(TraceOptions(frames: frames, recordsInstructions: false), bios: traceBIOS(bios)) else {
+            Issue.record("the recording failed"); return
+        }
+        // istation-run's run over the same image: PS1Machine, and after each frame a record of RAM's FNV-1a
+        // and VRAM's checksum from the GPU's own `withVRAM`.
+        let machine = try PS1Machine(bios: bios, tracer: NoTracer())
+        var expected: [TraceRecord] = []
+        for frame in 0..<frames {
+            machine.runFrame()
+            let ram = machine.bus.withRAM { ram in var hash = FNV1a64(); hash.add(bytes: ram); return hash.value }
+            let vram = machine.bus.gpu.withVRAM(VRAMChecksum.of)
+            expected.append(.frame(FrameRecord(frame: UInt64(frame), ramChecksum: ram, vramChecksum: vram, audioChecksum: 0)))
+        }
+        let recorded = try records(TraceOptions.frameTrace(in: folder))
+        #expect(recorded == expected)
+        let vramChecksums = recorded.compactMap { if case .frame(let record) = $0 { record.vramChecksum } else { nil } }
+        #expect(Set(vramChecksums).count == frames, "the image fills VRAM with its count: each frame's VRAM differs")
     }
 
     @Test("The same image recorded twice writes the same traces")

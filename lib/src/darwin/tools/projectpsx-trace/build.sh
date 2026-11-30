@@ -18,8 +18,12 @@ fi
 
 mkdir -p .build
 [ -d .build/ProjectPSX ] || git clone -q https://github.com/BluestormDNA/ProjectPSX.git .build/ProjectPSX
+# An existing clone, with an earlier trace.patch applied, is put back to the pinned tree first: the
+# forced checkout restores the files the patch changed, the clean removes the ones it added. The patch
+# is named by its absolute path: .build can be a link into another checkout, where git -C's
+# ../../trace.patch would be that checkout's patch, not this one's.
 git -C .build/ProjectPSX checkout -q --force "$COMMIT"
 git -C .build/ProjectPSX clean -fdq
-git -C .build/ProjectPSX apply ../../trace.patch
+git -C .build/ProjectPSX apply "$PWD/trace.patch"
 "$DOTNET" build host/ProjectPSXTrace.csproj -c Release -o .build/host
-echo "Built: ./run.sh --bios <image> [--exe <file>] [--frames <n>] [--instructions <trace>] [--frame-trace <trace>] [--tty <file>]"
+echo "Built: ./run.sh --bios <image> [--exe <file>] [--frames <n>] [--instructions <trace>] [--frame-trace <trace>] [--tty <file>] [--vram-dump <file>]"

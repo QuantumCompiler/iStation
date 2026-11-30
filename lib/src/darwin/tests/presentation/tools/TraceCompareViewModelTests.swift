@@ -120,7 +120,7 @@ import Testing
 
     @Test("Traces of different granularities can't be compared: the call and what it threw")
     func differentGranularities() async throws {
-        let result = try await compared(four, [.frame(FrameRecord(frame: 0, ramChecksum: 1, imageChecksum: 0, audioChecksum: 0))], granularity: .frame)
+        let result = try await compared(four, [.frame(FrameRecord(frame: 0, ramChecksum: 1, vramChecksum: 0, audioChecksum: 0))], granularity: .frame)
         #expect(result.verdict == .failed)
         #expect(result.text == "TraceDiff.firstDivergence(_:_:ignoringCycles:) threw TraceError.granularityMismatch")
         #expect(result.headline == "They couldn’t be compared" && result.tone == .danger)
@@ -250,7 +250,7 @@ import Testing
     func cancelledOnceCounted() async throws {
         // Two traces TraceDiff refuses to compare: had the comparison gone on, it would have failed.
         let left = try writeTrace(four, to: sandbox.url("left.trace"))
-        let frames = (0..<3).map { TraceRecord.frame(FrameRecord(frame: UInt64($0), ramChecksum: 1, imageChecksum: 0, audioChecksum: 0)) }
+        let frames = (0..<3).map { TraceRecord.frame(FrameRecord(frame: UInt64($0), ramChecksum: 1, vramChecksum: 0, audioChecksum: 0)) }
         let right = try writeTrace(frames, granularity: .frame, to: sandbox.url("right.trace"))
         #expect(await TraceComparison.compare(left, right)?.verdict == .failed)
         let found = await Task {

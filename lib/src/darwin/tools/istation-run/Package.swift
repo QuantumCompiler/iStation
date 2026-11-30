@@ -4,8 +4,8 @@
 import PackageDescription
 
 // A personal tool, outside the iStation package: runs the Swift PS1 console with TraceKit recording,
-// writes the CPU-check program and the GPU bench, and diffs traces (v0.0.1 items 3d and 3g, v0.1.0
-// item 8a). Nothing here ships.
+// writes the CPU-check program, the GPU bench and the GPU checks, and diffs traces and VRAM dumps
+// (v0.0.1 items 3d and 3g, v0.1.0 items 8a and 8b). Nothing here ships.
 //
 // TraceKit compiles only where it is wanted (ADR 0026): its every file sits inside
 // `#if PERSONAL_BUILD || TRACEKIT`, so a debug build has it through the package's PERSONAL_BUILD and a

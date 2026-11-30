@@ -1,7 +1,7 @@
 # The narrow interface: the picture and VRAM
 
 **What / why.** This is gap G1 of the design: the app gets each frame's picture through `PS1Console`, and personal builds get VRAM. Contract rows C21, C22 and C45 wait on it, and so does v0.1.0's gate (the BIOS's shell and a homebrew PS-EXE drawing in the macOS app). It also carries ROADMAP v0.1.0's third line: EmuKit's Metal presentation of frames.
-- **Split on 2026-11-29.** The GPU and its rasterizer were 8a, shipped the same day ([Milestone AA](../../../assistant/darwin/MILESTONES.md#milestone-aa--the-gpu-and-its-software-rasterizer)), and VRAM recorded from SwanStation and compared is [8b](vram-against-swanstation.md). This document keeps three parts: the interface member that hands a frame to the app, the personal-build VRAM snapshot, and the Metal `FrameView`.
+- **Split on 2026-11-29.** The GPU and its rasterizer were 8a, shipped the same day ([Milestone AA](../../../assistant/darwin/MILESTONES.md#milestone-aa--the-gpu-and-its-software-rasterizer)), and VRAM recorded from SwanStation and compared was 8b ([Milestone AB](../../../assistant/darwin/MILESTONES.md#milestone-ab--vram-against-swanstation)). This document keeps three parts: the interface member that hands a frame to the app, the personal-build VRAM snapshot, and the Metal `FrameView`.
 - **Since 8a, VRAM holds what the guest drew.** The GPU gives this document what it cuts the picture from, read between frames: `withVRAM(_:)` (1024 × 512 halfwords), `displayStartX` and `displayStartY` (GP1(05h)), `displayY1` and `displayY2` (GP1(07h)), `horizontalResolution` (256, 320, 368, 512 or 640), `verticalResolution` (480 only with interlace, else 240), `is24Bit` and `displayDisabled` (GP1(08h) and (03h)). GP1(06h)'s horizontal range stays internal: the width is the mode's.
 - **ProjectPSX hands its host VRAM and the display's geometry** through `IHostWindow` (`ProjectPSX/Host/IHostWindow.cs`): `Render(int[] vram)`, `SetDisplayMode(horizontalRes, verticalRes, is24BitDepth)`, `SetHorizontalRange`, `SetVerticalRange` and `SetVRAMStart`. Its host cuts the picture itself. Here the console cuts it, so that the app receives a picture rather than VRAM.
 
@@ -41,4 +41,4 @@
 - [ ] A frame from a code-built program draws through `FrameView` at the right size.
 - [ ] `swift test` and the strict build pass.
 
-**Scope note.** v0.1.0, track 6, gated on 8a. Unblocks 5g (the picture on screen), and through it 5l's thumbnails and 5o's iPhone picture. Out of scope: the GPU (8a), VRAM's recording and comparison (8b), and PAL's pacing (6h).
+**Scope note.** v0.1.0, track 6. Its gate, 8a, shipped. Unblocks 5g (the picture on screen), and through it 5l's thumbnails and 5o's iPhone picture. Out of scope: the GPU (8a), VRAM's recording and comparison (8b), and PAL's pacing (6h).

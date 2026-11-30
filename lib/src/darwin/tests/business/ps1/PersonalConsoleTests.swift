@@ -45,6 +45,18 @@ func checksum(_ ram: UnsafeRawBufferPointer) -> UInt64 {
     ram.reduce(0xCBF2_9CE4_8422_2325) { ($0 ^ UInt64($1)) &* 0x100_0000_01B3 }
 }
 
+/// FNV-1a over VRAM's halfwords, each as its two little-endian bytes, row by row: the reference's
+/// definition of a frame record's VRAM checksum, written out apart from TraceKit's.
+func referenceVRAMChecksum(_ vram: UnsafeBufferPointer<UInt16>) -> UInt64 {
+    vram.reduce(0xCBF2_9CE4_8422_2325) { hash, halfword in
+        let low = (hash ^ UInt64(halfword & 0xFF)) &* 0x100_0000_01B3
+        return (low ^ UInt64(halfword >> 8)) &* 0x100_0000_01B3
+    }
+}
+
+/// A zeroed VRAM's checksum, as a GPU powers on (trace-formats.md's definition, 1 MB of zeros).
+let zeroedVRAMChecksum: UInt64 = 0xA967_7706_9D62_2325
+
 /// A frame record's RAM checksum as `istation-run run` takes it: TraceKit's FNV-1a over guest RAM.
 func traceKitRAMChecksum(_ ram: UnsafeRawBufferPointer) -> UInt64 {
     var hash = FNV1a64()
@@ -53,11 +65,16 @@ func traceKitRAMChecksum(_ ram: UnsafeRawBufferPointer) -> UInt64 {
 }
 
 /// An EXE that prints "OK", then counts at 0x80020000 forever, three BIOS loads a turn to keep a
-/// frame's instructions few: RAM is different at every frame's end.
+/// frame's instructions few, and each turn fills VRAM's first 16 pixels with the count's low 24 bits as
+/// the colour (GP0(02h)): RAM and VRAM are different at every frame's end.
 let countingEXE = makeEXE(printing("OK") + [
-    MIPS.lui(s0, 0xBFC0), MIPS.lui(s2, 0x8002),
+    MIPS.lui(s0, 0xBFC0), MIPS.lui(s2, 0x8002), MIPS.lui(t3, 0x1F80),
+    MIPS.lui(a0, 0x0200), MIPS.lui(a1, 1), MIPS.ori(a1, a1, 16), // the fill's command, and its size: 16 × 1
     MIPS.lw(t2, 0, s0), MIPS.lw(t2, 4, s0), MIPS.lw(t2, 8, s0),
-    MIPS.addiu(s1, s1, 1), MIPS.sw(s1, 0, s2), MIPS.beq(zero, zero, -6), MIPS.nop,
+    MIPS.addiu(s1, s1, 1), MIPS.sw(s1, 0, s2),
+    MIPS.sll(a2, s1, 8), MIPS.srl(a2, a2, 8), MIPS.or(a2, a2, a0),
+    MIPS.sw(a2, 0x1810, t3), MIPS.sw(zero, 0x1810, t3), MIPS.sw(a1, 0x1810, t3),
+    MIPS.beq(zero, zero, -12), MIPS.nop,
 ])
 
 /// The debug values a personal build reads between frames: one `Sendable` value (6a).
@@ -140,7 +157,8 @@ let countingEXE = makeEXE(printing("OK") + [
         let instructions = TraceHeader(granularity: .instruction, fullStateInterval: 1_000)
 
         // The tracing console, as a personal build records: its tracer's instruction records, and a
-        // frame record after each frame with the RAM checksum read through `withRAM`.
+        // frame record after each frame with the RAM checksum read through `withRAM` and VRAM's through
+        // `withVRAM`.
         let consoleWriter = try TraceWriter(url: sandbox.url("console.instructions.trace"), header: instructions)
         let consoleFrames = try TraceWriter(url: sandbox.url("console.frames.trace"), header: TraceHeader(granularity: .frame))
         let console = PS1TracingConsole<TraceKitTracer>()
@@ -149,7 +167,8 @@ let countingEXE = makeEXE(printing("OK") + [
         for frame in 0..<frames {
             console.runFrame()
             let ramChecksum = try #require(console.withRAM(traceKitRAMChecksum))
-            try consoleFrames.append(FrameRecord(frame: UInt64(frame), ramChecksum: ramChecksum, imageChecksum: 0, audioChecksum: 0))
+            let vramChecksum = try #require(console.withVRAM(VRAMChecksum.of))
+            try consoleFrames.append(FrameRecord(frame: UInt64(frame), ramChecksum: ramChecksum, vramChecksum: vramChecksum, audioChecksum: 0))
         }
         try consoleFrames.finish()
         let consoleTracer = try #require(console.tracer)
@@ -157,7 +176,8 @@ let countingEXE = makeEXE(printing("OK") + [
         try consoleWriter.finish()
         #expect(console.reachedShell && !console.bootIsPending)
 
-        // istation-run's run over the same image: PS1Machine with the tracer, a frame record per frame.
+        // istation-run's run over the same image: PS1Machine with the tracer, a frame record per frame,
+        // VRAM's checksum from the GPU's own `withVRAM`.
         let machineWriter = try TraceWriter(url: sandbox.url("run.instructions.trace"), header: instructions)
         let machineFrames = try TraceWriter(url: sandbox.url("run.frames.trace"), header: TraceHeader(granularity: .frame))
         let machine = try PS1Machine(bios: bios, tracer: TraceKitTracer(writer: machineWriter), capturesBIOSPutchar: false)
@@ -167,7 +187,7 @@ let countingEXE = makeEXE(printing("OK") + [
             try machineFrames.append(FrameRecord(
                 frame: UInt64(frame),
                 ramChecksum: machine.bus.withRAM { ram in var hash = FNV1a64(); hash.add(bytes: ram); return hash.value },
-                imageChecksum: 0, audioChecksum: 0
+                vramChecksum: machine.bus.gpu.withVRAM(VRAMChecksum.of), audioChecksum: 0
             ))
         }
         try machineFrames.finish()
@@ -190,14 +210,18 @@ let countingEXE = makeEXE(printing("OK") + [
         #expect(instructionRecords > 10_000)
         #expect(fullStateRecords == instructionRecords / 1_000)
         #expect(exeRan)
-        let frameRecords = try TraceReader(url: sandbox.url("console.frames.trace")).readAll()
-        let checksums = frameRecords.compactMap { record -> UInt64? in
+        let frameRecords = try TraceReader(url: sandbox.url("console.frames.trace")).readAll().compactMap { record -> FrameRecord? in
             guard case .frame(let frame) = record else { return nil }
-            return frame.ramChecksum
+            return frame
         }
+        let checksums = frameRecords.map(\.ramChecksum)
         #expect(checksums.count == frames)
         #expect(Set(checksums).count == frames) // the EXE changed RAM every frame
         #expect(checksums.last == machine.bus.withRAM(checksum))
+        let vramChecksums = frameRecords.map(\.vramChecksum)
+        #expect(Set(vramChecksums).count == frames) // and VRAM, through its fills
+        #expect(vramChecksums.last == machine.bus.gpu.withVRAM { vram in referenceVRAMChecksum(vram) })
+        #expect(!vramChecksums.contains(zeroedVRAMChecksum))
         #expect(try TraceDiff.firstDivergence(sandbox.url("console.instructions.trace"), sandbox.url("run.instructions.trace")) == nil)
         #expect(try TraceDiff.firstDivergence(sandbox.url("console.frames.trace"), sandbox.url("run.frames.trace")) == nil)
     }
@@ -214,6 +238,22 @@ let countingEXE = makeEXE(printing("OK") + [
         machine.boot(okEXE)
         machine.runFrame()
         #expect(console.withRAM(checksum) == machine.bus.withRAM(checksum))
+    }
+
+    @Test func withVRAMReadsTheGPUsVRAM() throws {
+        let console = PS1TracingConsole<NoTracer>()
+        #expect(console.withVRAM { $0.count } == nil)
+        try console.powerOn(bios: shellBIOS(), tracer: NoTracer())
+        #expect(console.withVRAM(referenceVRAMChecksum) == zeroedVRAMChecksum)
+        console.boot(exe: countingEXE)
+        console.runFrame()
+        #expect(console.withVRAM { $0.count } == 1024 * 512)
+        // The EXE's fill: 16 pixels of row 0, every other halfword untouched.
+        #expect(console.withVRAM { vram in vram[0] != 0 && vram[0..<16].allSatisfy { $0 == vram[0] } && vram[16...].allSatisfy { $0 == 0 } } == true)
+        let machine = try PS1Machine(bios: shellBIOS(), tracer: NoTracer())
+        machine.boot(countingEXE)
+        machine.runFrame()
+        #expect(console.withVRAM(referenceVRAMChecksum) == machine.bus.gpu.withVRAM(referenceVRAMChecksum))
     }
 
     @Test func itIsOffUntilPoweredOnAndFreshEachTime() throws {

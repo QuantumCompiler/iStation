@@ -67,5 +67,12 @@ public final class PS1TracingConsole<Tracer: R3000ATracer> {
         guard let machine else { return nil }
         return try machine.bus.withRAM(body)
     }
+
+    /// VRAM's 1024 × 512 halfwords, row by row, read-only, for a frame record's VRAM checksum
+    /// (`GPU.withVRAM(_:)`); nil while powered off.
+    public func withVRAM<Result>(_ body: (UnsafeBufferPointer<UInt16>) throws -> Result) rethrows -> Result? {
+        guard let machine else { return nil }
+        return try machine.bus.gpu.withVRAM(body)
+    }
 }
 #endif

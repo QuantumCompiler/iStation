@@ -109,8 +109,8 @@ struct TraceRecording: Sendable {
 /// What a recording writes as the session runs its console (`ConsoleRecorder`): its trace files, begun
 /// before power-on — each noted before it is made, so whatever happens next can take it away again — an
 /// instruction record per instruction through `RecordingTracer`, from the frame the form names, a frame
-/// record after each frame with its RAM's FNV-1a, and the files finished, exactly as `istation-run run`
-/// writes them. A stopped or failed recording's files are deleted.
+/// record after each frame with its RAM's FNV-1a and its VRAM's (`VRAMChecksum`), and the files
+/// finished, exactly as `istation-run run` writes them. A stopped or failed recording's files are deleted.
 struct TraceWriting: ConsoleRecorder {
     /// A step that failed: the call that threw and what it threw.
     struct Failure: Error {
@@ -153,13 +153,15 @@ struct TraceWriting: ConsoleRecorder {
             throw Failure(step: .frames, details: Details.threw("TraceWriter.append(_:)", failure))
         }
         if let frames {
-            let checksum = console.withRAM { ram -> UInt64 in
+            let ramChecksum = console.withRAM { ram -> UInt64 in
                 var hash = FNV1a64()
                 hash.add(bytes: ram)
                 return hash.value
             } ?? 0
+            // TraceKit's one VRAM checksum, which istation-run takes too.
+            let vramChecksum = console.withVRAM(VRAMChecksum.of) ?? 0
             do {
-                try frames.append(FrameRecord(frame: UInt64(frame), ramChecksum: checksum, imageChecksum: 0, audioChecksum: 0))
+                try frames.append(FrameRecord(frame: UInt64(frame), ramChecksum: ramChecksum, vramChecksum: vramChecksum, audioChecksum: 0))
             } catch {
                 throw Failure(step: .frames, details: Details.threw("TraceWriter.append(_:)", error))
             }

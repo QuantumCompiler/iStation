@@ -5,15 +5,17 @@
 //
 //   istation-run cpu-check-image <out>          the CPU-check program, as a 512 KB image built here
 //   istation-run gpu-bench-image <out>          the GPU bench, likewise: a screen of quads every frame
+//   istation-run gpu-check-image <out> flat|drawn  a GPU check, likewise: drawn in the first frame, then idle
 //   istation-run run --bios <image> [--exe <file>] [--frames <n>] [--instructions <trace>]
 //                    [--full-state-interval <n>] [--frame-trace <trace>] [--tty <file>] [--ram-dump <file>]
-//                    [--trace-from <frame>]
+//                    [--vram-dump <file>] [--trace-from <frame>]
 //   istation-run diff <left> <right> [--ignore-cycles] [--min-records <n>]
 //   istation-run frames <trace>…                 frame traces side by side: one line per frame
+//   istation-run vram-diff <left> <right>        two VRAM dumps compared pixel by pixel
 //
-// Exit status: 0 done (diff: the traces agree), 1 diff found a divergence or a trace too short,
-// 2 the arguments or a file were wrong, 3 run's EXE never started (the BIOS didn't reach its shell) —
-// with a message on stderr.
+// Exit status: 0 done (diff: the traces agree; vram-diff: the dumps are identical), 1 diff found a
+// divergence or a trace too short, or vram-diff a pixel that differs, 2 the arguments or a file were
+// wrong, 3 run's EXE never started (the BIOS didn't reach its shell) — with a message on stderr.
 //
 // The BIOS is the caller's — the user's own dump, or an image built in code — and is never copied.
 
@@ -122,7 +124,8 @@ func run<Tracer: Counting>(_ options: [String: String], bios: [UInt8], tracer: T
     let frameWriter = try options["frame-trace"].map {
         try TraceWriter(url: URL(fileURLWithPath: $0), header: TraceHeader(granularity: .frame))
     }
-    // Only the console's own time counts toward the rate: a frame record's 2 MB checksum is the tool's.
+    // Only the console's own time counts toward the rate: a frame record's checksums, RAM's 2 MB and
+    // VRAM's 1 MB, are the tool's.
     var emulation = Duration.zero
     for frame in 0..<frames {
         if frame == traceFrom { recordingStart?.on = true }
@@ -132,7 +135,7 @@ func run<Tracer: Counting>(_ options: [String: String], bios: [UInt8], tracer: T
         try frameWriter?.append(FrameRecord(
             frame: UInt64(frame),
             ramChecksum: machine.bus.withRAM { ram in var hash = FNV1a64(); hash.add(bytes: ram); return hash.value },
-            imageChecksum: 0, audioChecksum: 0
+            vramChecksum: machine.bus.gpu.withVRAM(VRAMChecksum.of), audioChecksum: 0
         ))
     }
     try frameWriter?.finish()
@@ -143,6 +146,7 @@ func run<Tracer: Counting>(_ options: [String: String], bios: [UInt8], tracer: T
         try Data(tty.utf8).write(to: URL(fileURLWithPath: path))
     }
     if let path = options["ram-dump"] { try machine.bus.withRAM { Data($0) }.write(to: URL(fileURLWithPath: path)) }
+    if let path = options["vram-dump"] { try machine.bus.gpu.withVRAM(vramDump).write(to: URL(fileURLWithPath: path)) }
     let instructions = machine.cpu.tracer.count
     let seconds = Double(emulation.components.seconds) + Double(emulation.components.attoseconds) / 1e18
     let rate = seconds > 0 ? Double(instructions) / seconds / 1e6 : 0
@@ -153,6 +157,27 @@ func run<Tracer: Counting>(_ options: [String: String], bios: [UInt8], tracer: T
 /// An EXE given to `run` never started: the BIOS didn't reach its shell in the frames run.
 func neverStarted(_ options: [String: String]) -> Never {
     fail("the EXE never started: the BIOS didn't reach its shell in \(options["frames"] ?? "60") frames", status: 3)
+}
+
+/// VRAM's 1 MB as a dump holds it: its 1024 × 512 halfwords row by row from (0, 0), each little-endian,
+/// as `--ram-dump` writes RAM's bytes — and as the frame record's checksum reads them.
+func vramDump(_ vram: UnsafeBufferPointer<UInt16>) -> Data {
+    var bytes = [UInt8]()
+    bytes.reserveCapacity(vram.count * 2)
+    for halfword in vram {
+        bytes.append(UInt8(truncatingIfNeeded: halfword))
+        bytes.append(UInt8(truncatingIfNeeded: halfword >> 8))
+    }
+    return Data(bytes)
+}
+
+/// A VRAM dump's halfwords, read back; a file of any size but VRAM's 1 MB is refused (exit 2).
+func readVRAMDump(_ path: String) throws -> [UInt16] {
+    let bytes = [UInt8](try Data(contentsOf: URL(fileURLWithPath: path)))
+    guard bytes.count == VRAMChecksum.halfwords * 2 else {
+        fail("\(path) is \(bytes.count) bytes, not a VRAM dump's \(VRAMChecksum.halfwords * 2)")
+    }
+    return (0..<VRAMChecksum.halfwords).map { UInt16(bytes[2 * $0]) | UInt16(bytes[2 * $0 + 1]) << 8 }
 }
 
 /// Records in a trace, streamed: a boot's trace runs to gigabytes.
@@ -174,8 +199,14 @@ do {
         guard let path = arguments.dropFirst().first else { fail("usage: istation-run gpu-bench-image <out>") }
         try Data(GPUBench.image).write(to: URL(fileURLWithPath: path))
 
+    case "gpu-check-image":
+        let rest = Array(arguments.dropFirst())
+        let names = GPUCheck.Program.allCases.map(\.rawValue).joined(separator: "|")
+        guard rest.count == 2, let program = GPUCheck.Program(rawValue: rest[1]) else { fail("usage: istation-run gpu-check-image <out> \(names)") }
+        try Data(GPUCheck.image(program)).write(to: URL(fileURLWithPath: rest[0]))
+
     case "run":
-        let options = options(arguments.dropFirst(), known: ["bios", "exe", "frames", "instructions", "full-state-interval", "frame-trace", "tty", "ram-dump", "trace-from"])
+        let options = options(arguments.dropFirst(), known: ["bios", "exe", "frames", "instructions", "full-state-interval", "frame-trace", "tty", "ram-dump", "vram-dump", "trace-from"])
         guard let biosPath = options["bios"] else { fail("usage: istation-run run --bios <image> …") }
         let bios = Array(try Data(contentsOf: URL(fileURLWithPath: biosPath)))
         if let path = options["instructions"] {
@@ -212,8 +243,10 @@ do {
         print("identical: \(left) records")
 
     case "frames":
-        // One line per frame: its number, then each trace's RAM checksum in hex — "-" past a trace's end,
-        // "?" where it can't be read (each named on stderr) — so one bad trace never hides the others.
+        // One line per frame: its number, each trace's RAM checksum in hex, then each trace's VRAM
+        // checksum in the same order, so like sits beside like and the RAM columns stay where they were.
+        // "-" past a trace's end, "?" where it can't be read (each named on stderr), so one bad trace
+        // never hides the others.
         let paths = Array(arguments.dropFirst())
         guard !paths.isEmpty else { fail("usage: istation-run frames <trace>…") }
         var unreadable = false
@@ -226,36 +259,66 @@ do {
             do { return try TraceReader(url: URL(fileURLWithPath: path)) } catch { return unreadableTrace(path, error) }
         }
         var ended = [Bool](repeating: false, count: paths.count)
-        print((["frame"] + paths.map { URL(fileURLWithPath: $0).lastPathComponent }).joined(separator: "\t"))
+        let names = paths.map { URL(fileURLWithPath: $0).lastPathComponent }
+        print((["frame"] + names.map { "RAM \($0)" } + names.map { "VRAM \($0)" }).joined(separator: "\t"))
         var frame = 0
         while true {
-            var columns: [String] = []
+            var ram: [String] = [], vram: [String] = []
+            func column(_ both: String) {
+                ram.append(both)
+                vram.append(both)
+            }
             for index in paths.indices {
-                guard let reader = readers[index] else { columns.append("?"); continue }
-                guard !ended[index] else { columns.append("-"); continue }
+                guard let reader = readers[index] else { column("?"); continue }
+                guard !ended[index] else { column("-"); continue }
                 do {
                     switch try reader.next() {
-                    case .frame(let record)?: columns.append(String(format: "%016llx", record.ramChecksum))
+                    case .frame(let record)?:
+                        ram.append(String(format: "%016llx", record.ramChecksum))
+                        vram.append(String(format: "%016llx", record.vramChecksum))
                     case nil:
                         ended[index] = true
-                        columns.append("-")
+                        column("-")
                     case let other?:
                         readers[index] = unreadableTrace(paths[index], "not a frame trace: \(other)")
-                        columns.append("?")
+                        column("?")
                     }
                 } catch {
                     readers[index] = unreadableTrace(paths[index], error)
-                    columns.append("?")
+                    column("?")
                 }
             }
-            if columns.allSatisfy({ $0 == "-" || $0 == "?" }) { break }
-            print(([String(frame)] + columns).joined(separator: "\t"))
+            if ram.allSatisfy({ $0 == "-" || $0 == "?" }) { break }
+            print(([String(frame)] + ram + vram).joined(separator: "\t"))
             frame += 1
         }
         if unreadable { exit(2) }
 
+    case "vram-diff":
+        // How many pixels differ, the first in row-major order with both values, and the rectangle
+        // bounding them all; or "identical".
+        let rest = Array(arguments.dropFirst())
+        guard rest.count == 2 else { fail("usage: istation-run vram-diff <left> <right>") }
+        let left = try readVRAMDump(rest[0]), right = try readVRAMDump(rest[1])
+        var differing = 0, first: Int?
+        var (minX, minY, maxX, maxY) = (Int.max, Int.max, Int.min, Int.min)
+        for index in left.indices where left[index] != right[index] {
+            differing += 1
+            if first == nil { first = index }
+            let x = index & 0x3FF, y = index >> 10
+            (minX, minY, maxX, maxY) = (min(minX, x), min(minY, y), max(maxX, x), max(maxY, y))
+        }
+        guard let first else {
+            print("identical")
+            break
+        }
+        let hex = { (pixel: UInt16) in String(format: "0x%04X", pixel) }
+        print("\(differing) \(differing == 1 ? "pixel differs" : "pixels differ"), the first at x \(first & 0x3FF), y \(first >> 10): left \(hex(left[first])), right \(hex(right[first]))")
+        print("  all within x \(minX)-\(maxX), y \(minY)-\(maxY) (\(maxX - minX + 1) x \(maxY - minY + 1))")
+        exit(1)
+
     default:
-        fail("usage: istation-run cpu-check-image <out> | gpu-bench-image <out> | run --bios <image> … | diff <left> <right> [--ignore-cycles] [--min-records <n>] | frames <trace>…")
+        fail("usage: istation-run cpu-check-image <out> | gpu-bench-image <out> | gpu-check-image <out> flat|drawn | run --bios <image> … | diff <left> <right> [--ignore-cycles] [--min-records <n>] | frames <trace>… | vram-diff <left> <right>")
     }
 } catch {
     fail("\(error)")

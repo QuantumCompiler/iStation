@@ -102,7 +102,7 @@ struct TraceCompareView: View {
     TraceCompareView(compare: PreviewTools.compare(TraceComparison(verdict: .agreedToTheShortersEnd, text: """
         agree to the shorter's end at record 60 of 60 and 61: end of trace
           left:  —
-          right: frame(DataTracing.FrameRecord(frame: 60, ramChecksum: 12, imageChecksum: 0, audioChecksum: 0))
+          right: frame(DataTracing.FrameRecord(frame: 60, ramChecksum: 12, vramChecksum: 34, audioChecksum: 0))
         """)))
         .toolsPreview()
 }

@@ -2,10 +2,12 @@
 # SPDX-License-Identifier: MIT
 # SPDX-FileCopyrightText: 2026 iStation contributors
 #
-# v0.0.1's gate (items 3d and 3g), the user's run: boots the user's BIOS on the Swift console,
-# ProjectPSX's traced build and SwanStation, diffs their traces, runs ps1-tests' four CPU tests on
-# each, compares every program's TTY with the test's psx.log (recorded on a real PS1), and writes
-# report.md and frames.tsv. A tool that fails is noted in the report, and the gate goes on.
+# v0.0.1's gate (items 3d and 3g) and v0.1.0's VRAM measure (8b), the user's run: boots the user's
+# BIOS on the Swift console, ProjectPSX's traced build and SwanStation, diffs their traces, compares
+# each frame's VRAM with SwanStation's and, at the first frame that differs, the two dumps pixel by
+# pixel, runs ps1-tests' four CPU tests on each, compares every program's TTY with the test's psx.log
+# (recorded on a real PS1), and writes report.md and frames.tsv. A tool that fails is noted in the
+# report, and the gate goes on.
 #
 #   lib/src/darwin/tools/gate/run.sh <bios> [--scph1001] [--out <folder>]
 #
@@ -48,6 +50,8 @@ CORE=$TOOLS/swanstation-oracle/.build/build/swanstation_libretro.dylib
 ORACLE=$TOOLS/swanstation-oracle/.build/oracle
 [ -f "$TOOLS/projectpsx-trace/.build/host/ProjectPSXTrace.dll" ] || { echo "ProjectPSX isn't built: lib/src/darwin/tools/projectpsx-trace/build.sh" >&2; exit 2; }
 [ -x "$ORACLE" ] && [ -f "$CORE" ] || { echo "The oracle isn't built: lib/src/darwin/tools/swanstation-oracle/build.sh" >&2; exit 2; }
+# Its VRAM calibration, which build.sh writes last: without it every SwanStation run would fail.
+[ -e "$TOOLS/swanstation-oracle/.build/vram-calibration" ] || { echo "The oracle's VRAM calibration is missing: lib/src/darwin/tools/swanstation-oracle/build.sh" >&2; exit 2; }
 [ -d "$TESTS" ] || { echo "ps1-tests' programs aren't fetched: lib/src/darwin/tools/ps1-tests/fetch.sh" >&2; exit 2; }
 for TEST in $CPU_TESTS; do
     [ -f "$LOGS/$TEST.log" ] || { echo "$TEST's psx.log isn't fetched: lib/src/darwin/tools/ps1-tests/fetch.sh" >&2; exit 2; }
@@ -114,9 +118,50 @@ echo "The boot, per instruction ($TRACE_FRAMES frames)…"
 "$RUN" diff "$OUT/projectpsx-boot-frames.trace" "$OUT/swift-boot-frames.trace" --min-records "$FRAMES" >"$OUT/diff-frames-projectpsx.txt" 2>&1 || true
 "$RUN" diff "$OUT/projectpsx-boot.trace" "$OUT/swift-boot.trace" --ignore-cycles --min-records 1000 >"$OUT/diff-instructions-projectpsx.txt" 2>&1 || true
 # Every frame's RAM checksum side by side, to find where the boot ends (3g: where SwanStation's RAM
-# settles into the shell's pattern) and how each console gets there.
+# settles into the shell's pattern) and how each console gets there; then every frame's VRAM checksum
+# (8b), in the same order. Columns: frame; RAM: SwanStation, the Swift console, ProjectPSX; VRAM: the
+# same three.
 "$RUN" frames "$OUT/swanstation-boot-frames.trace" "$OUT/swift-boot-frames.trace" "$OUT/projectpsx-boot-frames.trace" >"$OUT/frames.tsv" 2>"$OUT/frames.err" ||
     failed "Reading the frame traces side by side" $? frames.err
+
+# --- VRAM against SwanStation (v0.1.0's gate) -----------------------------------------------------
+# The first frame whose VRAM checksum, in frames.tsv's column $1 (6 the Swift console, 7 ProjectPSX),
+# differs from SwanStation's (column 5), over the frames both hold; nothing when none does. A checksum
+# of 0 is no VRAM recorded (a tool built before 8b): unknown, as "-" and "?" are, never a frame held.
+first_vram_difference() {
+    awk -F'\t' -v col="$1" 'function known(v) { return v != "-" && v != "?" && v != "0000000000000000" }
+        $1 ~ /^[0-9]+$/ && known($5) && known($col) && $5 != $col { print $1; exit }' "$OUT/frames.tsv"
+}
+# At that frame both consoles run again to it, each dumping VRAM after it (--frames <n + 1>: frames
+# count from 0), and vram-diff names the first pixel that differs. SwanStation runs once per frame.
+vram_rerun() {
+    SOURCE=$1 N=$2
+    NEXT=$((N + 1))
+    if [ ! -f "$OUT/swanstation-frame$N.vram" ]; then
+        oracle "$OUT/swanstation-frame$N.time" --bios "$BIOS" --frames "$NEXT" --vram-dump "$OUT/swanstation-frame$N.vram" --log "$OUT/swanstation-frame$N.log" ||
+            failed "SwanStation's run to frame $N for its VRAM" $? "swanstation-frame$N.time.err"
+    fi
+    case $SOURCE in
+        swift)
+            "$RUN" run --bios "$BIOS" --frames "$NEXT" --vram-dump "$OUT/swift-frame$N.vram" 2>"$OUT/swift-frame$N.out" ||
+                failed "The Swift console's run to frame $N for its VRAM" $? "swift-frame$N.out" ;;
+        projectpsx)
+            "$PROJECTPSX" --bios "$BIOS" --frames "$NEXT" --vram-dump "$OUT/projectpsx-frame$N.vram" >"$OUT/projectpsx-frame$N.out" 2>&1 ||
+                failed "ProjectPSX's run to frame $N for its VRAM" $? "projectpsx-frame$N.out" ;;
+    esac
+    # A dump missing or the wrong size is named in the output, which the report shows as it is.
+    "$RUN" vram-diff "$OUT/swanstation-frame$N.vram" "$OUT/$SOURCE-frame$N.vram" >"$OUT/vram-diff-$SOURCE.txt" 2>&1 || true
+}
+SWIFT_VRAM_FIRST=$(first_vram_difference 6)
+PROJECTPSX_VRAM_FIRST=$(first_vram_difference 7)
+if [ -n "$SWIFT_VRAM_FIRST" ]; then
+    echo "VRAM, the Swift console's first frame unlike SwanStation's ($SWIFT_VRAM_FIRST)…"
+    vram_rerun swift "$SWIFT_VRAM_FIRST"
+fi
+if [ -n "$PROJECTPSX_VRAM_FIRST" ]; then
+    echo "VRAM, ProjectPSX's first frame unlike SwanStation's ($PROJECTPSX_VRAM_FIRST)…"
+    vram_rerun projectpsx "$PROJECTPSX_VRAM_FIRST"
+fi
 
 # --- ps1-tests ------------------------------------------------------------------------------------
 TESTS_REPORT=$OUT/tests.md
@@ -185,7 +230,7 @@ done
 
 # --- The report -----------------------------------------------------------------------------------
 : >"$REPORT"
-note "# v0.0.1 gate — $(date '+%Y-%m-%d %H:%M')"
+note "# PS1 gate — $(date '+%Y-%m-%d %H:%M')"
 note ""
 note "BIOS: $(wc -c <"$BIOS" | tr -d ' ') bytes, SHA-256 $(shasum -a 256 "$BIOS" | cut -c1-16)…; SCPH-1001: $([ "$SCPH1001" = 1 ] && echo yes || echo no). The boot: $FRAMES frames, the first $TRACE_FRAMES traced per instruction; each test $TEST_FRAMES frames."
 note ""
@@ -206,7 +251,7 @@ note "- **SwanStation**: $(cat "$OUT/swanstation-boot.time" 2>/dev/null || echo 
 note "- **Trace sizes**: $(cd "$OUT" && ls -l -- *.trace 2>/dev/null | awk '{ printf "%s %.1f MB; ", $9, $5 / 1048576 }')"
 note ""
 # Where SwanStation's RAM stops changing, and how far the Swift console keeps to it.
-note "**Frames** (\`frames.tsv\`: every frame's RAM checksum — SwanStation, the Swift console, ProjectPSX):"
+note "**Frames** (\`frames.tsv\`: every frame's RAM checksum — SwanStation, the Swift console, ProjectPSX — then its VRAM checksum in the same order):"
 note '```'
 # Columns: frame, SwanStation, the Swift console, ProjectPSX; "-" is past a trace's end, "?" unreadable.
 awk -F'\t' '$1 ~ /^[0-9]+$/ {
@@ -224,7 +269,7 @@ awk -F'\t' '$1 ~ /^[0-9]+$/ {
         if (frames > 0) printf "SwanStation'"'"'s RAM changes in %d of its %d frames, last at frame %d.\n", changes, frames, last
         if (ended != "") printf "SwanStation has no frame from frame %s.\n", ended
         if (swiftEnded != "") printf "The Swift console has no frame from frame %s.\n", swiftEnded
-        printf "Over the %d frames both hold, the Swift console matches SwanStation in %d; first different frame: %s.\n", both, same, (first == "" ? "none" : first)
+        printf "Over the %d frames both hold, the Swift console'"'"'s RAM matches SwanStation'"'"'s in %d; first different frame: %s.\n", both, same, (first == "" ? "none" : first)
     }' "$OUT/frames.tsv" >>"$REPORT"
 note '```'
 note "**Per frame, against SwanStation** (3g: every frame up to the boot's end must match):"
@@ -233,6 +278,43 @@ note "**Per frame, against ProjectPSX** (expected to differ in timing: its devic
 block "$OUT/diff-frames-projectpsx.txt"
 note "**Per instruction, against ProjectPSX**, cycles ignored (each divergence is fixed or listed with psx-spx's evidence):"
 block "$OUT/diff-instructions-projectpsx.txt"
+note ""
+note "## VRAM against SwanStation"
+note ""
+note "**Frames** (\`frames.tsv\`'s VRAM columns; v0.1.0's gate: the boot's VRAM matching SwanStation's frame by frame):"
+note '```'
+# Per source, over the frames it and SwanStation both hold: how many match, and the first that doesn't.
+# A trace that ends early, or can't be read, is named, so a run cut short never reads as agreement; so
+# is a checksum of 0, no VRAM recorded (a tool built before 8b), which is unknown, never agreement.
+vram_summary() {
+    awk -F'\t' -v col="$1" -v name="$2" -v want="$FRAMES" '
+        function unknown(v) { return v == "-" ? "its trace ends" : v == "?" ? "unreadable" : v == "0000000000000000" ? "no VRAM recorded: a tool built before 8b" : "" }
+        $1 ~ /^[0-9]+$/ {
+            rows++
+            if (unknown($5) != "") { if (ended == "") ended = $1 " (" unknown($5) ")"; next }
+            if (unknown($col) != "") { if (sourceEnded == "") sourceEnded = $1 " (" unknown($col) ")"; next }
+            both++
+            if ($5 == $col) same++; else if (first == "") first = $1
+        }
+        END {
+            if (rows == 0) { print "frames.tsv holds no frames: see frames.err."; exit }
+            if (ended != "") printf "SwanStation has no VRAM checksum from frame %s.\n", ended
+            if (sourceEnded != "") printf "%s has no VRAM checksum from frame %s.\n", name, sourceEnded
+            if (both < want) printf "%s and SwanStation both hold %d of the %d frames run: what is cut short isn'"'"'t agreement.\n", name, both, want
+            printf "%s: over the %d frames it and SwanStation both hold, its VRAM matches SwanStation'"'"'s in %d; first different frame: %s.\n", name, both, same, (first == "" ? "none" : first)
+        }' "$OUT/frames.tsv"
+}
+vram_summary 6 "The Swift console" >>"$REPORT"
+vram_summary 7 "ProjectPSX" >>"$REPORT"
+note '```'
+if [ -n "$SWIFT_VRAM_FIRST" ]; then
+    note "**The Swift console's first different frame**, $SWIFT_VRAM_FIRST, pixel by pixel (\`vram-diff\`: SwanStation left, the Swift console right; each difference is fixed or listed with psx-spx's evidence):"
+    block "$OUT/vram-diff-swift.txt"
+fi
+if [ -n "$PROJECTPSX_VRAM_FIRST" ]; then
+    note "**ProjectPSX's first different frame**, $PROJECTPSX_VRAM_FIRST, pixel by pixel (\`vram-diff\`: SwanStation left, ProjectPSX right; expected to differ: it never dithers, blends over 8 bits a channel, and its frames are short):"
+    block "$OUT/vram-diff-projectpsx.txt"
+fi
 note ""
 note "## ps1-tests' CPU tests"
 cat "$TESTS_REPORT" >>"$REPORT"

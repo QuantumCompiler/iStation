@@ -32,6 +32,33 @@ public struct FNV1a64: Sendable {
         add(byte: UInt8(truncatingIfNeeded: word >> 16))
         add(byte: UInt8(truncatingIfNeeded: word >> 24))
     }
+
+    /// 16-bit values in order, each as its two little-endian bytes: how VRAM's halfwords are hashed.
+    @inlinable
+    public mutating func add(halfwords: UnsafeBufferPointer<UInt16>) {
+        for halfword in halfwords {
+            add(byte: UInt8(truncatingIfNeeded: halfword))
+            add(byte: UInt8(truncatingIfNeeded: halfword >> 8))
+        }
+    }
+}
+
+/// The per-frame VRAM checksum: FNV-1a 64 over VRAM's 1 MB, its 1024 × 512 halfwords row by row from
+/// (0, 0), each as its two little-endian bytes (reference/trace-formats.md). The one way every Swift
+/// writer of a frame record — `istation-run run` and the Tools pane's recorder — takes it, so the two
+/// can't disagree.
+public enum VRAMChecksum {
+    /// VRAM's halfwords: 1024 a row, 512 rows.
+    public static let halfwords = 1024 * 512
+
+    /// The checksum of `vram`, which holds exactly `halfwords` halfwords, row by row, as
+    /// `GPU.withVRAM(_:)` hands it out.
+    public static func of(_ vram: UnsafeBufferPointer<UInt16>) -> UInt64 {
+        precondition(vram.count == halfwords, "VRAM is 1024 × 512 halfwords")
+        var checksum = FNV1a64()
+        checksum.add(halfwords: vram)
+        return checksum.value
+    }
 }
 
 /// The per-instruction register checksum: FNV-1a 64 over the 32 general registers, HI, LO and
