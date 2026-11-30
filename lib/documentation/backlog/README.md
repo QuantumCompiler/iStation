@@ -23,9 +23,9 @@ Every item planned for this release, across every application, in the order the 
 
 Maintenance items are outside this order: they belong to no release (see [Any time: maintenance](#any-time-maintenance)).
 
-### The Apple apps ([queue](darwin/README.md#v010))
+### The Apple apps ([queue](darwin/README.md#index))
 
-Track 8, the GPU checked against the oracle: 8a, 8b and 6b shipped on 2026-11-29, and with 5g the table's first items emptied. The last two ROADMAP lines without documents were written the same day as 8c and 8d. 8d's one `[user]` question was answered the same day: where psx-spx is silent, the GPU follows SwanStation's recorded behaviour. 8c shipped on 2026-11-30 ([Milestone AE](../assistant/darwin/MILESTONES.md#milestone-ae--dma-and-timers-in-full)), which opened 8d. 8d shipped the same day, the table's last ([Milestone AF](../assistant/darwin/MILESTONES.md#milestone-af--the-boot-against-swanstation)).
+Track 8, the GPU checked against the oracle: 8a, 8b and 6b shipped on 2026-11-29, and with 5g the table's first items emptied. The last two ROADMAP lines without documents were written the same day as 8c and 8d. 8d's one `[user]` question was answered the same day: where psx-spx is silent, the GPU follows SwanStation's recorded behaviour. 8c shipped on 2026-11-30 ([Milestone AE](../assistant/darwin/MILESTONES.md#milestone-ae--dma-and-timers-in-full)), which opened 8d. 8d shipped the same day, the table's last ([Milestone AF](../assistant/darwin/MILESTONES.md#milestone-af--the-boot-against-swanstation)). With every item shipped, the pre-merge docs pass retired v0.1.0's table from the queue on 2026-11-30; its ids stay spent.
 
 | # | Item | Status | Waits on |
 |---|---|---|---|

@@ -4,7 +4,7 @@
 #
 # The CPU check (3e's guardrail): the same program, built here as a 512 KB image, runs on ProjectPSX's
 # traced build and on the Swift console, and their instruction traces — every register after every
-# instruction, and the cycle counts — must agree to the end of the shorter one. Needs
+# instruction (cycles ignored since 8d, see below) — must agree to the end of the shorter one. Needs
 # ../projectpsx-trace/build.sh to have run. Writes into a temporary folder it prints.
 set -eu
 cd "$(dirname "$0")"
