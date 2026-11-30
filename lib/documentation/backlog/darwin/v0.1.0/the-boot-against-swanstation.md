@@ -7,10 +7,10 @@
   - then the Swift console's shell waited at 0x800509DC on GPUSTAT's bit 27 for a VRAM-to-CPU transfer.
   8a's GPU now answers that transfer. What the boot does since is unmeasured.
 - **What ROADMAP names for the pace**: the instruction cache and timer reads within a slice. The second is 8c's.
-- **The rasterizer's four known differences** from SwanStation (Milestone AB): Gouraud rounding, texture-coordinate stepping, dithering against the blend, and steep lines. psx-spx doesn't settle any of them, so under 8b's decision they were listed, not fixed. The boot's VRAM can't match while the BIOS's shell draws through them.
+- **The rasterizer's four known differences** from SwanStation (Milestone AB): Gouraud rounding, texture-coordinate stepping, dithering against the blend, and steep lines. psx-spx doesn't settle any of them, so under 8b's decision they were listed, not fixed. This item fixes them, by the user's call of 2026-11-29: where psx-spx is silent, the GPU follows SwanStation's recorded VRAM.
 
 **Core constraint(s).**
-- **The clean room**: fixes come from ProjectPSX, psx-spx and iStation's own reasoning ([ADR 0013](../../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md)). SwanStation is a black box: its recorded RAM and VRAM say where the consoles differ, never how SwanStation is written, and no one opens its `.build`. This is core work: a session that has read a GPL emulator's source doesn't build it, and every subagent is told so.
+- **The clean room**: fixes come from ProjectPSX, psx-spx, iStation's own reasoning and, where psx-spx is silent, SwanStation's recorded guest-visible output ([ADR 0013](../../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md)). SwanStation is a black box: its recorded RAM and VRAM say where the consoles differ, never how SwanStation is written, and no one opens its `.build`. This is core work: a session that has read a GPL emulator's source doesn't build it, and every subagent is told so.
 - **Sony's files stay the user's**: the boot runs on the user's BIOS images, passed by path, never copied or committed, and named in reports only by size and hash.
 - **Hot paths** ([ADR 0015](../../../adrs/darwin/a-core-is-a-cpu-module-and-a-console-module.md) §4) and the cores at `-O` ([ADR 0027](../../../adrs/darwin/the-cores-are-optimized-in-every-build.md)). An instruction cache costs the fetch path little, measured with `istation-run`'s instructions per second against Milestone L's 164 M.
 - **ProjectPSX still agrees** instruction by instruction where timing doesn't separate them: the CPU check, and the boot's per-instruction traces up to known gaps.
@@ -29,9 +29,9 @@
 **Decisions made** (dated):
 - 2026-11-14: the boot's guest RAM matching SwanStation's frame by frame moved to v0.1.0's gate, and the agent makes the BIOS runs with the files the user names (the user's calls).
 - 2026-11-29: written as track 8's fourth item, after 8c (the user's call: "Write them").
+- 2026-11-29: where psx-spx is silent, the GPU follows SwanStation's recorded behaviour. This settles the four known differences (Milestone AB) by matching what SwanStation's VRAM shows, each named in the code as iStation's own reading of the oracle's guest-visible output, never of its source. It supersedes, for those cases, 8b's rule of fixing only where psx-spx agrees with SwanStation (the user's call).
 
 **Open calls:**
-- [user] **Where psx-spx is silent, may the GPU follow SwanStation's recorded behaviour?** This would settle the four known differences (Milestone AB) by matching what SwanStation's VRAM shows, each named in the code as iStation's own reading of the oracle's guest-visible output. It reverses part of 8b's decision of 2026-11-29 ("fixed where psx-spx agrees with SwanStation, else listed"), so it is the user's. Recommended: yes, since the gate asks for VRAM to match SwanStation's, and its guest-visible output is what the clean room allows to be compared. Otherwise the gate holds the four as known gaps.
 - [default: the gate's images are all of the user's 512 KB PS1 BIOS images, as v0.0.1's gate ran 23] Every frame up to the boot's end matches. Each divergence left is listed with its cause, as v0.0.1's gate listed its known gaps.
 - [default: the instruction cache is built only if the loop shows the pace needs it] The cache would be iStation's own code from psx-spx.
 
@@ -41,6 +41,7 @@
 - The runs on the user's images (`tools/gate/run.sh`), the agent's on the paths the user names, recorded per image by size and hash.
 
 **Acceptance criteria:**
+- [ ] The four known differences on 8b's `drawn` program are gone: the Swift console's VRAM matches SwanStation's there on every frame, each change pinned by a test and named in the code as read from the oracle's output.
 - [ ] On every image the gate runs, each frame's RAM and VRAM up to the boot's end match SwanStation's, or each divergence left is listed with its cause and evidence in MILESTONES.
 - [ ] The BIOS reaches its shell on every image, as in v0.0.1. `istation-run`'s boot holds Milestone L's instructions per second within 10%.
 - [ ] `swift test`, the strict build and the CPU check pass.
