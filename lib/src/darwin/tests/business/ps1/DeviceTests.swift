@@ -51,12 +51,14 @@ import Testing
         try machine.bus.store32(0x1F80_1124, 0) // timer 2's mode: system clock; resets the counter
         var start = machine.cycles
         machine.run(cycles: 1000)
-        #expect(UInt64(try machine.bus.load16(0x1F80_1120)) == machine.cycles - start)
+        // psx-spx: after a mode write the counter holds 0000h for 2 cycles, so the first counts nothing.
+        // Read without a load, whose wait states would land on the next slice, before the next write.
+        #expect(UInt64(machine.bus.timers.timers[2].counter) == machine.cycles - start - 1)
 
         try machine.bus.store32(0x1F80_1124, 0x200) // system clock / 8
         start = machine.cycles
         machine.run(cycles: 4000)
-        #expect(UInt64(try machine.bus.load16(0x1F80_1120)) == (machine.cycles - start) / 8)
+        #expect(UInt64(try machine.bus.load16(0x1F80_1120)) == (machine.cycles - start - 1) / 8)
     }
 
     @Test func reachingTheTargetResetsTheCounterAndRequestsTheInterrupt() throws {

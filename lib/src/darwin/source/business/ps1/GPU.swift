@@ -22,6 +22,9 @@ public final class GPU {
     @exclusivity(unchecked) var lineTime = 0
     /// Whether this interlaced field is the shorter of the pair. ProjectPSX counts every field whole.
     @exclusivity(unchecked) var shortField = false
+    /// GP1(08h) ended a field outside `tick`, by shortening the line the beam was past: the bus takes it
+    /// as the vertical blank.
+    @exclusivity(unchecked) var fieldEndedByDisplayMode = false
 
     // MARK: The display (GP1)
 
@@ -177,6 +180,12 @@ public final class GPU {
     /// the bus to separate the two.
     func tick(_ cycles: Int) -> Bool {
         lineTime &+= cycles &* Self.cpuCycleLength
+        return endLinesPassed()
+    }
+
+    /// Ends every line `lineTime` has passed, as `tick` does; true when a field ends. A display mode
+    /// whose shorter line the beam is already past ends that line at once.
+    func endLinesPassed() -> Bool {
         let lineLength = horizontalTiming &* Self.videoCycleLength
         var fieldEnded = false
         while lineTime >= lineLength {
@@ -218,6 +227,21 @@ public final class GPU {
             hblank: videoCycles < displayX1 || videoCycles > displayX2,
             vblank: inVerticalBlank
         )
+    }
+
+    /// CPU cycles, at least 1, until `videoSync`'s blanks can next change: the horizontal blank's end
+    /// at X1 or its start past X2, or the line's end, where the vertical blank changes. Rounded up, so
+    /// every cycle before it sees the blanks as they are now.
+    var cyclesToVideoEdge: Int {
+        let videoCycle = lineTime / Self.videoCycleLength
+        let blankEnd = Int(displayX1), blankStart = Int(displayX2) &+ 1
+        var edge = horizontalTiming
+        if blankEnd > videoCycle && blankEnd < edge { edge = blankEnd }
+        if blankStart > videoCycle && blankStart < edge { edge = blankStart }
+        let units = edge &* Self.videoCycleLength &- lineTime
+        // `lineTime` is inside the line, as GP1(08h) wraps it when the line shortens; the guard keeps a
+        // step at least a cycle, so the bus's advance always moves.
+        return max(1, (units &+ Self.cpuCycleLength &- 1) / Self.cpuCycleLength)
     }
 
     // MARK: - Registers
@@ -368,6 +392,9 @@ public final class GPU {
         // The console runs NTSC only (the user's call, 2026-11-07); a PAL mode still counts PAL lines.
         horizontalTiming = isPAL ? 3406 : 3413
         verticalTiming = isPAL ? 314 : 263
+        // NTSC to PAL shortens the line: a beam already past PAL's end wraps into the next line now,
+        // and the bus raises the field's end if that was the field's last line.
+        if endLinesPassed() { fieldEndedByDisplayMode = true }
     }
 
     /// GP1(10h–1Fh): a setting latched into GPUREAD, by psx-spx's v2 table, its index in bits 0–3 (the

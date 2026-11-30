@@ -15,8 +15,9 @@ public enum PS1Error: Error, Equatable, Sendable {
 /// of about 100 cycles, then the devices for the cycles it took, then the interrupt check. Generic
 /// over the tracer, which a release build makes `NoTracer` (ADR 0026).
 ///
-/// Its devices run at the CPU's real rate, loads' wait states included; ProjectPSX instead runs them
-/// three times faster than its loads-cost-nothing CPU.
+/// Its devices run at the CPU's real rate, loads' wait states and DMA's stalls included; ProjectPSX
+/// instead runs them three times faster than its loads-cost-nothing CPU. The timers are caught up
+/// within a slice whenever the guest reads or writes one (`PS1Bus.sliceCycles`).
 public final class PS1Machine<Tracer: R3000ATracer> {
     /// No GTE until v0.2.0: COP2, LWC2 and SWC2 raise Coprocessor Unusable even with SR's CU2 set.
     public typealias CPU = R3000A<PS1Bus, NoCoprocessor2, Tracer>
@@ -29,7 +30,7 @@ public final class PS1Machine<Tracer: R3000ATracer> {
 
     /// Vertical blanks so far.
     public var frame: Int { frames }
-    /// System-clock cycles so far: every fetch's and every load's.
+    /// System-clock cycles so far: every fetch's, every load's and every DMA stall's.
     public var cycles: UInt64 { elapsedCycles }
 
     @exclusivity(unchecked) @usableFromInline var frames = 0
@@ -107,7 +108,6 @@ public final class PS1Machine<Tracer: R3000ATracer> {
     @inlinable
     @discardableResult
     public func runSlice() -> Bool {
-        var elapsed = 0
         // A slice counts every cycle — fetches and loads' wait states — so device ticks, DMA blocks and
         // interrupt checks keep their cadence through load-heavy code.
         //
@@ -120,13 +120,20 @@ public final class PS1Machine<Tracer: R3000ATracer> {
         // image, which never reaches a shell and so is watched throughout, watching cost at most 0.4%,
         // within the runs' noise (20 interleaved runs of 6,000 frames against the loop before 6a,
         // 2026-11-22): a boot's cost, by design, and nothing once the shell is reached.
-        if watchesPC, Self.isWatched(cpu.pc) { watch() }
-        while elapsed < Self.sliceCycles {
-            elapsed &+= cpu.step() &+ bus.takeStallCycles()
-            if watchesPC, Self.isWatched(cpu.pc), elapsed < Self.sliceCycles { watch() }
+        //
+        // The slice's cycles live on the bus (`sliceCycles`), where loads add their wait states and DMA
+        // its stall as they happen, so a timer read mid-slice sees its own cycle: the loop adds each
+        // fetch there, one field's read and write an instruction, as taking the stall cycles cost. A
+        // slice can start with cycles already on it, a DMA's stall from the last slice's end, and when
+        // they fill it the CPU runs none: it is stalled. A slice counts one frame however many fields
+        // end in it, so a single store whose stall outlasts a field (a sync mode 2 list can) counts one.
+        if watchesPC, bus.sliceCycles < Self.sliceCycles, Self.isWatched(cpu.pc) { watch() }
+        while bus.sliceCycles < Self.sliceCycles {
+            bus.sliceCycles &+= cpu.step()
+            if watchesPC, Self.isWatched(cpu.pc), bus.sliceCycles < Self.sliceCycles { watch() }
         }
-        elapsedCycles &+= UInt64(elapsed)
-        let frameEnded = bus.tick(elapsed)
+        elapsedCycles &+= UInt64(bus.sliceCycles)
+        let frameEnded = bus.endSlice()
         if frameEnded { frames += 1 }
         cpu.handleInterrupts()
         return frameEnded

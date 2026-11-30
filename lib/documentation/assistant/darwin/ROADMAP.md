@@ -13,7 +13,7 @@ How we work: features are discussed in chat, written up here (and in [SPEC.md](S
 ### v0.1.0 — The first picture
 
 - [x] The GPU and its software rasterizer, ported from ProjectPSX (8a, from 6b's split: [Milestone AA](MILESTONES.md#milestone-aa--the-gpu-and-its-software-rasterizer))
-- [ ] DMA and timers in full ([8c](../../backlog/darwin/v0.1.0/dma-and-timers-in-full.md))
+- [x] DMA and timers in full (8c: [Milestone AE](MILESTONES.md#milestone-ae--dma-and-timers-in-full))
 - [x] The narrow core interface ([ADR 0015](../../adrs/darwin/a-core-is-a-cpu-module-and-a-console-module.md) §5) and EmuKit's Metal presentation of frames: booting a PS-EXE, the BIOS's shell and personal-build debug values (6a, shipped: [Milestone T](MILESTONES.md#milestone-t--the-narrow-interface-boot-the-shell-and-debug-values)), the picture and VRAM (6b, shipped: [Milestone AC](MILESTONES.md#milestone-ac--the-picture-and-frameview))
 - [x] Per-frame VRAM recorded from SwanStation and compared (8b, from 6b's split: [Milestone AB](MILESTONES.md#milestone-ab--vram-against-swanstation))
 - [ ] The boot's guest RAM matching SwanStation's frame by frame ([8d](../../backlog/darwin/v0.1.0/the-boot-against-swanstation.md)), moved from v0.0.1's gate (the user's call, 2026-11-14): the shell waits on the GPU's VRAM transfers, and the boot's pace needs closer timing — the instruction cache, timer reads within a slice ([Milestone L](MILESTONES.md#milestone-l--the-bios-boots))

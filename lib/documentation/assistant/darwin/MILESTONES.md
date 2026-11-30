@@ -1912,3 +1912,108 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
 - 2026-11-22: screenshots stay in the app's own Screenshots folder with a toast and Show in Finder; no Pictures entitlement (the user's call).
 - 2026-11-22: the Video defaults are fit, TV shape and smoothing off; the renderer shows as "Software" until 6j (the defaults, confirmed by the user).
 - 2026-11-29: the live check runs the personal build with one of the user's BIOS images, by path, under a throwaway home (the user's call).
+
+## Milestone AE — DMA and timers in full
+
+**Goal.** Item 8c (2026-11-30), track 8's third: the console's timers and DMA brought from ProjectPSX's simplifications to psx-spx's timing where the boot and the gate can see it, so 8d can bring the boot's pace frame by frame to SwanStation's. Before it, counters advanced once a slice of about 100 cycles, and a transfer completed in the store that started it, costing the CPU nothing.
+
+**Built** (8c, 2026-11-30, Business `ps1`):
+- **The slice's cycles on the bus.** `PS1Bus.sliceCycles`, the cycles of the slice so far, replaces `stallCycles` and `takeStallCycles()`. Loads' wait states add to it directly, and `PS1Machine.runSlice` adds each step's cycles (`bus.sliceCycles &+= cpu.step()`), so each instruction still pays one read and write of an unchecked field. `endSlice()` counts the rest of the slice, ticks the DMA and starts the next slice from any stall the DMA carries over. A slice that starts already full runs no CPU and still checks interrupts.
+- **The timers caught up** (`Timers.swift`, rewritten to psx-spx's "Timers"):
+  - Each of these first brings the GPU and the three counters up to the access's own cycle, raising their interrupts then: a read or write of 0x1F801100–0x1F80112F, a read or write of I_STAT or I_MASK, and a GP1 write.
+  - The GPU and timers advance in steps cut at each blank's edge (`GPU.cyclesToVideoEdge`), and re-sync only at an edge or a GP1 write.
+  - Each clock source and sync mode as psx-spx gives them:
+    - the dot clock and the system clock / 8 keep their remainders;
+    - timer 1 counts horizontal blanks;
+    - sync modes 1 and 2 reset on the blank's edge, and mode 3 frees the counter;
+    - timer 2 stops in sync modes 0 and 3 only with sync enabled, fixing ProjectPSX's condition.
+  - A mode or count write holds the counter for 2 cycles, and reset-on-target gives a period of target + 2.
+  - The target and FFFFh trigger on arrival, so a count written past the target wraps first.
+  - One-shot, repeat, pulse and toggle interrupts work as psx-spx says.
+- **DMA's timing** (`DMA.swift`):
+  - A transfer charges the CPU psx-spx's time per channel, with fractions carried, and a linked list costs its headers and words. Per 100h words:
+
+    | Channels | Cycles |
+    |---|---|
+    | MDEC, GPU, OTC | 0110h |
+    | CD-ROM (the BIOS's setting) | 1800h |
+    | SPU | 0420h |
+    | PIO | 1400h |
+
+  - Chopping moves a transfer window by window, from the CHCR store's own cycle, with the CPU running its windows in between.
+  - DICR's bits 0–5 flag each block, and each linked-list packet before the last.
+  - Bit 15 is now the bus-error flag. A transfer that touches an address at or past 8 MB raises it, and it forces bit 31.
+  - `InterruptController.request(bits:)` takes several requests at once.
+- **The GPU**: `cyclesToVideoEdge` returns at least 1, and a GP1(08h) that shortens the line under the beam ends that line at once.
+- **Tests** (`tests/business/ps1/`):
+  - `TimerTimingTests`:
+    - a counter read twice within a slice, and a write within a slice;
+    - ZRET's hold, the dot clock, and horizontal blanks;
+    - each sync mode of timers 0, 1 and 2, and the dot clock in sync mode 0;
+    - a count written past the target;
+    - toggle and one-shot interrupts;
+    - a GP1 write within a slice;
+    - a timer interrupt seen in I_STAT within its slice;
+    - NTSC to PAL past the line's end.
+  - `DMATimingTests`:
+    - a transfer's stall, and the SPU's slower words;
+    - a linked list's time;
+    - chopping started outside a slice and within one;
+    - a per-block interrupt;
+    - the bus-error flag, and a list ending past 8 MB;
+    - a long stall's horizontal blanks;
+    - a sync mode 1 block's stall carried into the next slice.
+  - Each test's expected values are worked out from psx-spx in its comments. Every test was seen failing first, except those whose behaviour already held.
+  - `DeviceTests.timer2CountsTheSystemClockOrAnEighthOfIt` now expects one cycle less, for psx-spx's 2-cycle hold after the mode write.
+
+**Trade-offs.**
+- **The slices stay.**
+  - A counter is exact at a read or a write. Between accesses, the devices still advance at a slice's end.
+  - The vertical blank's interrupt is requested at the end of the slice its field ends in.
+- **The CPU stalls for the whole of a transfer.**
+  - Running from the cache or the scratchpad meanwhile isn't modelled.
+  - Linked-list packets have no gaps, since the GPU's command time isn't modelled.
+  - The registers show a transfer complete at once.
+- **Chopping interleaves at a slice's granularity.** Its total time and the CPU's share are psx-spx's; its order within a slice is approximate.
+- **A store whose stall outlasts a field counts one frame.** A looping linked list can do this, with up to 0xFFFF packets.
+- **The CD-ROM costs the BIOS's 24 cycles a word**, not a figure derived from Memory Control's delay.
+
+**Verified** (8c, 2026-11-30, an M3 Max):
+- `lib/scripts/cicd.sh --test` passed: the strict build, then 1,003 tests, up from 976.
+- The CPU check agrees with ProjectPSX to the end of ProjectPSX's trace (37,666 of 37,666 records). It ran against the main checkout's reference build.
+- **The benchmark's spike loop**: 233–242 M instructions a second, against 240–241 before, which is within the runs' noise. At 10,000-cycle slices the old and new code ran alike (262–268 and 264–267), so the per-instruction cost is unchanged.
+- **An independent review** found nothing Critical.
+  - Its two Important findings are fixed: a GP1 write now catches the GPU and timers up to its own cycle first, and chopping started within a slice credits the CPU only from its store.
+  - Its Minor findings are fixed too: `cyclesToVideoEdge` after NTSC to PAL near a line's end, I_STAT and I_MASK catching up, four stale or missing comments, and seven missing tests.
+- **Not run:**
+  - `access-time`;
+  - ps1-tests' `timers` and `dma` tests (`chain-looping`, `chopping`, `dpcr`, `otc-test`).
+
+  They take the user's BIOS, so they are optional runs for the user or for 8d's gate loop.
+
+**Decisions consumed** (8c's ticket):
+- Written as track 8's third item, ahead of 8d (the user's call, 2026-11-29).
+- A counter is caught up on every read and write, from the slice's cycles so far, and the slices stay (the default, 2026-11-30).
+- DMA charges the CPU psx-spx's transfer time, stalling it except in chopping's CPU windows; a linked list costs its headers and words (the default, 2026-11-30).
+- ps1-tests' `timers` and `dma` are optional runs (the default, 2026-11-30, consuming the user's call of 2026-11-14).
+
+**Rulings** (8c, 2026-11-30, the implementer's, for veto, where psx-spx is silent or ambiguous):
+- **Timers**:
+  - A counter read sees the cycles before the reading instruction, not its own fetch or wait.
+  - The 2-cycle hold after a mode or count write is counted in system cycles, whatever the clock source. The extra 0000h cycle after reset-on-target applies only on the system clock.
+  - Sync modes 1 and 2 reset on the blank's start edge. Mode 3 frees the counter without changing the mode read back. Power-on's blanks are not an edge.
+  - A target of 0 with reset-on-target is reached only when the counter wraps.
+  - In pulse mode, bit 10 always reads 1.
+  - The dot clock's phase starts at the counter's mode write, not at the GPU's dot grid, and keeps its remainder across a sync pause. The divider changes at an edge or a GP1 write.
+  - "Blank" keeps the GPU's display range (X1–X2, Y1–Y2), as before.
+  - In repeat toggle mode, a FFFFh target with both interrupt enables flips bit 10 twice in one step, so it ends where it was.
+- **Interrupts**: the vertical blank's is requested at the end of the slice its field ends in, where the frame is counted and its picture cut. Timer interrupts land at their own cycle.
+- **DMA**:
+  - The CD-ROM costs 24 cycles a word, psx-spx's BIOS figure. Fractions of a cycle carry from one transfer to the next.
+  - Chopping's windows set no per-block flags.
+  - Per-block flags are set after every block but the last, and after every linked-list packet before the end. Six bits are kept, per the hardware log.
+  - **Past 8 MB:**
+    - A transfer that touches an address at or past 8 MB raises bit 15 and carries on, OTC wrapping past 0 included.
+    - A linked list stops at a next address past 8 MB other than FFFFFFh, with MADR holding it, and completes as usual.
+    - A list started past 8 MB moves nothing, and raises the error unless the address is FFFFFFh.
+- **The GPU**: a GP1(08h) that shortens the line under the beam ends that line at once, and ends the field too when it was the field's last line.

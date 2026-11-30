@@ -4,12 +4,12 @@
 |---|---|
 | **Type** | ✨ Feature |
 | **Project** | iStation: the Apple apps |
-| **Status** | 🔒 Blocked |
+| **Status** | 🟢 Ready |
 | **Fix version** | v0.1.0 |
 | **Component** | The `r3000a` and `ps1` cores, run through `tools/gate/` |
 | **Labels** | `boot`, `oracle`, `clean-room`, `gpu` |
 | **Epic** | Track 8 · The GPU, checked against the oracle |
-| **Blocked by** | [IST-8c](dma-and-timers-in-full.md) |
+| **Blocked by** | — |
 | **Blocks** | — |
 | **Reporter** | The user: ROADMAP v0.1.0's fifth line (2026-11-14), written as a document on 2026-11-29 ("Write them") |
 | **Created** | 2026-11-14 |
@@ -40,7 +40,7 @@ Its result is v0.1.0's gate together with 5g's live check.
    - then the Swift console's shell waited at 0x800509DC on GPUSTAT's bit 27 for a VRAM-to-CPU transfer.
 
    8a's GPU now answers that transfer. What the boot does since is unmeasured.
-2. **What ROADMAP names for the pace:** the instruction cache and timer reads within a slice. The second is 8c's.
+2. **What ROADMAP names for the pace:** the instruction cache and timer reads within a slice. The second shipped with 8c ([Milestone AE](../../../assistant/darwin/MILESTONES.md#milestone-ae--dma-and-timers-in-full)).
 3. **The rasterizer's four known differences** from SwanStation ([Milestone AB](../../../assistant/darwin/MILESTONES.md#milestone-ab--vram-against-swanstation)): Gouraud rounding, texture-coordinate stepping, dithering against the blend, and steep lines. psx-spx doesn't settle any of them, so under 8b's decision they were listed, not fixed. This item fixes them, by the user's call of 2026-11-29: where psx-spx is silent, the GPU follows SwanStation's recorded VRAM.
 
 ## Acceptance criteria
@@ -101,4 +101,4 @@ The instruction cache would be iStation's own code from psx-spx.
 
 ## Links
 
-- **Blocked by:** [IST-8c · DMA and timers in full](dma-and-timers-in-full.md) · **Relates to:** [Milestone L](../../../assistant/darwin/MILESTONES.md#milestone-l--the-bios-boots), [Milestone AB](../../../assistant/darwin/MILESTONES.md#milestone-ab--vram-against-swanstation), 5g's live check (v0.1.0's gate)
+- **Relates to:** [Milestone AE](../../../assistant/darwin/MILESTONES.md#milestone-ae--dma-and-timers-in-full) (8c, shipped), [Milestone L](../../../assistant/darwin/MILESTONES.md#milestone-l--the-bios-boots), [Milestone AB](../../../assistant/darwin/MILESTONES.md#milestone-ab--vram-against-swanstation), 5g's live check (v0.1.0's gate)

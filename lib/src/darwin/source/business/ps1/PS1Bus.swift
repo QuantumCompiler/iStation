@@ -22,6 +22,10 @@ import BusinessR3000A
 /// - A load costs its region's access time (`MemoryControl`), charged to the devices' clock;
 ///   ProjectPSX charges loads nothing and runs its devices three times faster to compensate.
 /// - A fetch outside RAM and the BIOS reads that region; ProjectPSX reads the BIOS for any of them.
+/// - The slice's cycles so far live here (`sliceCycles`): a read or write of a timer brings the GPU
+///   and the timers up to its own cycle, and a DMA transfer adds its stall as the store that starts
+///   it runs, or to the next slice when the slice's end moves it. ProjectPSX's devices see a slice
+///   only at its end, and its DMA costs nothing.
 public final class PS1Bus: R3000ABus {
     public static let ramSize = 0x20_0000
     public static let biosSize = 0x8_0000
@@ -44,8 +48,15 @@ public final class PS1Bus: R3000ABus {
     /// The memory control registers and the timings and sizes they set.
     @exclusivity(unchecked) public internal(set) var memoryControl = MemoryControl()
 
-    /// Load cycles beyond each instruction's own, until the console takes them for the devices' clock.
-    @exclusivity(unchecked) @usableFromInline var stallCycles = 0
+    /// The current slice's cycles so far: the console adds each instruction's fetch, and the bus a
+    /// load's wait states and a DMA transfer's stall, as they happen. A device that needs the time
+    /// within the slice — the timers — reads it here; the slice's end hands the rest to the devices
+    /// and starts it again.
+    @exclusivity(unchecked) @usableFromInline var sliceCycles = 0
+    /// How many of the slice's cycles the GPU and the timers have counted.
+    @exclusivity(unchecked) var videoCycles = 0
+    /// A field ended within the slice, before its end.
+    @exclusivity(unchecked) var fieldEnded = false
 
     /// RAM's window: /RAS0's bank, which RAM_SIZE sizes, the 2 MB mirrored through it.
     @exclusivity(unchecked) @usableFromInline var ramWindow: UInt32 = 0x0080_0000
@@ -64,6 +75,7 @@ public final class PS1Bus: R3000ABus {
         scratchpad.initializeMemory(as: UInt8.self, repeating: 0, count: 0x400)
         dma = DMA(ram: ram, gpu: gpu, spu: spu)
         mapRAM()
+        _ = timers.sync(gpu.videoSync) // the blanks at power-on: no edge
     }
 
     deinit {
@@ -114,7 +126,7 @@ public final class PS1Bus: R3000ABus {
     public func load8(_ address: UInt32) throws(BusError) -> UInt8 {
         let physical = Self.physical(address)
         if physical < ramWindow {
-            stallCycles &+= Self.ramStall
+            sliceCycles &+= Self.ramStall
             return ram.load(fromByteOffset: Int(physical & 0x1F_FFFF), as: UInt8.self)
         }
         return UInt8(truncatingIfNeeded: try slowLoad(address, physical, width: 1))
@@ -124,7 +136,7 @@ public final class PS1Bus: R3000ABus {
     public func load16(_ address: UInt32) throws(BusError) -> UInt16 {
         let physical = Self.physical(address)
         if physical < ramWindow {
-            stallCycles &+= Self.ramStall
+            sliceCycles &+= Self.ramStall
             return UInt16(littleEndian: ram.load(fromByteOffset: Int(physical & 0x1F_FFFE), as: UInt16.self))
         }
         return UInt16(truncatingIfNeeded: try slowLoad(address, physical, width: 2))
@@ -134,7 +146,7 @@ public final class PS1Bus: R3000ABus {
     public func load32(_ address: UInt32) throws(BusError) -> UInt32 {
         let physical = Self.physical(address)
         if physical < ramWindow {
-            stallCycles &+= Self.ramStall
+            sliceCycles &+= Self.ramStall
             return ramWord(physical)
         }
         return try slowLoad(address, physical, width: 4)
@@ -189,24 +201,46 @@ public final class PS1Bus: R3000ABus {
 
     // MARK: - The console's side
 
-    /// The load cycles charged since the last call, and none after it.
-    @inlinable
-    func takeStallCycles() -> Int {
-        defer { stallCycles = 0 }
-        return stallCycles
+    /// Ends the slice: the GPU and the timers count the cycles they haven't yet, the DMA moves its
+    /// pending blocks and chopping windows, and the next slice starts from the stall those cost. True
+    /// when a field ended in the slice (the vertical blank).
+    @usableFromInline
+    func endSlice() -> Bool {
+        advanceVideo(sliceCycles &- videoCycles)
+        if dma.tick(sliceCycles) { interrupts.request(.dma) }
+        videoCycles = 0
+        sliceCycles = dma.takeStall()
+        // The vertical blank's interrupt comes at the end of the slice its field ended in, where the
+        // console counts the frame and takes its snapshot: a guest that saw it mid-slice, through a
+        // catch-up, would draw its next frame into this one's picture (GPU.tick's note).
+        guard fieldEnded else { return false }
+        fieldEnded = false
+        interrupts.request(.vblank)
+        return true
     }
 
-    /// Advances the devices by `cycles`; true when a frame ended (the vertical blank).
-    @usableFromInline
-    func tick(_ cycles: Int) -> Bool {
-        let frameEnded = gpu.tick(cycles)
-        if frameEnded { interrupts.request(.vblank) }
-        if dma.tick() { interrupts.request(.dma) }
-        timers.sync(gpu.videoSync)
-        if timers.tick(0, cycles) { interrupts.request(.timer0) }
-        if timers.tick(1, cycles) { interrupts.request(.timer1) }
-        if timers.tick(2, cycles) { interrupts.request(.timer2) }
-        return frameEnded
+    /// Brings the GPU and the timers up to the slice's cycles so far: before a timer's register, I_STAT
+    /// or I_MASK is read or written, or GP1, so the guest sees its own cycle.
+    func catchUpVideo() {
+        advanceVideo(sliceCycles &- videoCycles)
+        videoCycles = sliceCycles
+    }
+
+    /// Advances the GPU and the timers by `cycles`, cut at each edge of the blanks so the timers count
+    /// every cycle with the blanks it had.
+    func advanceVideo(_ cycles: Int) {
+        var left = cycles
+        while left > 0 {
+            let edge = gpu.cyclesToVideoEdge
+            let step = min(left, edge)
+            if gpu.tick(step) { fieldEnded = true } // its interrupt waits for the slice's end
+            var requests = timers.advance(step)
+            // The blanks change only at an edge, or at a GP1 write, which syncs the timers itself; short
+            // of those, the timers' last sync still holds, and a slice pays no sync.
+            if step == edge { requests |= timers.sync(gpu.videoSync) }
+            if requests != 0 { interrupts.request(bits: requests) }
+            left &-= step
+        }
     }
 
     /// Copies `bytes` into RAM from `address` on, wrapping at its end: for loaders.
@@ -242,7 +276,7 @@ public final class PS1Bus: R3000ABus {
     @usableFromInline
     func slowLoad(_ address: UInt32, _ physical: UInt32, width: Int) throws(BusError) -> UInt32 {
         let (value, cycles) = try read(address, physical, width: width)
-        stallCycles &+= cycles - 1
+        sliceCycles &+= cycles - 1
         return value
     }
 
@@ -334,14 +368,27 @@ public final class PS1Bus: R3000ABus {
         case 0x000..<0x024: memoryControl.register(Int(offset >> 2))
         case 0x040..<0x060: ports.read(offset - 0x40)
         case 0x060: memoryControl.ramSize
-        case 0x070..<0x078: interrupts.read(offset - 0x70)
+        case 0x070..<0x078: readInterrupts(offset - 0x70)
         case 0x080..<0x100: dma.read(offset - 0x80)
-        case 0x100..<0x140: timers.read(offset - 0x100)
+        case 0x100..<0x140: readTimers(offset - 0x100)
         case 0x810: gpu.read()
         case 0x814: gpu.status
         case 0x820, 0x824: mdec.read(offset - 0x820)
         default: throw BusError()
         }
+    }
+
+    /// I_STAT or I_MASK, read at the reading instruction's cycle: a timer's interrupt due earlier in the
+    /// slice is there.
+    func readInterrupts(_ offset: UInt32) -> UInt32 {
+        catchUpVideo()
+        return interrupts.read(offset)
+    }
+
+    /// A timer's register, read at the reading instruction's cycle within the slice.
+    func readTimers(_ offset: UInt32) -> UInt32 {
+        catchUpVideo()
+        return timers.read(offset)
     }
 
     @usableFromInline
@@ -406,7 +453,8 @@ public final class PS1Bus: R3000ABus {
         default:
             // A 32-bit port sees a narrow store's whole source register, shifted to the store's byte
             // lane (psx-spx's (w32); ps1-tests' io-access-bitwidth shows the aligned case on hardware).
-            // So a halfword store to DICR+2 clears its force-IRQ bit, which ProjectPSX keeps there.
+            // So a halfword store to DICR+2 clears its bit 15, the bus error flag, which ProjectPSX
+            // keeps there.
             try writeIO32(offset & ~3, value << ((offset & 3) * 8))
         }
     }
@@ -417,11 +465,28 @@ public final class PS1Bus: R3000ABus {
         case 0x060:
             memoryControl.ramSize = value
             mapRAM()
-        case 0x070..<0x078: interrupts.write(offset - 0x70, value)
-        case 0x080..<0x100: dma.write(offset - 0x80, value)
-        case 0x100..<0x140: timers.write(offset - 0x100, value)
+        case 0x070..<0x078:
+            catchUpVideo() // an acknowledgement lands after the interrupts due before it
+            interrupts.write(offset - 0x70, value)
+        case 0x080..<0x100:
+            dma.sliceCyclesAtWrite = sliceCycles
+            dma.write(offset - 0x80, value)
+            sliceCycles &+= dma.takeStall() // psx-spx: the CPU waits out a transfer the store starts
+        case 0x100..<0x140:
+            catchUpVideo() // the write lands at its own cycle
+            timers.write(offset - 0x100, value)
         case 0x810: gpu.writeGP0(value)
-        case 0x814: gpu.writeGP1(value)
+        case 0x814:
+            // The cycles before the write count with the display as it was; the blanks it changes count
+            // from here.
+            catchUpVideo()
+            gpu.writeGP1(value)
+            if gpu.fieldEndedByDisplayMode {
+                gpu.fieldEndedByDisplayMode = false
+                fieldEnded = true
+            }
+            let requests = timers.sync(gpu.videoSync)
+            if requests != 0 { interrupts.request(bits: requests) }
         case 0x820, 0x824: mdec.write(offset - 0x820, value)
         default: throw BusError() // psx-spx's locked gaps
         }

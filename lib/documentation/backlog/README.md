@@ -8,12 +8,12 @@ The branch is `v0.1.0`; the last published release is v0.0.1, merged into `stabl
 
 **Being built now:** nothing. No item in any queue is marked in progress (🚧).
 
-**Still to build: 2 items.**
-- **The Apple apps:** 2, track 8 (8c, 8d). After them comes v0.1.0's gate, which is the user's run: [ROADMAP → v0.1.0](../assistant/darwin/ROADMAP.md#v010--the-first-picture).
+**Still to build: 1 item.**
+- **The Apple apps:** 1, track 8 (8d). After them comes v0.1.0's gate, which is the user's run: [ROADMAP → v0.1.0](../assistant/darwin/ROADMAP.md#v010--the-first-picture).
 
 Outside the release, no maintenance item is queued.
 
-**Can start today** (nothing gates them): [IST-8c](darwin/v0.1.0/dma-and-timers-in-full.md).
+**Can start today** (nothing gates them): [IST-8d](darwin/v0.1.0/the-boot-against-swanstation.md).
 
 ### The build order
 
@@ -21,19 +21,17 @@ Every item planned for this release, across every application, in the order the 
 
 | Step | Product | # | Item | Status | Waits on |
 |---|---|---|---|---|---|
-| 1 | The Apple apps | [8c](darwin/v0.1.0/dma-and-timers-in-full.md) | DMA and timers in full | 🟢 | — |
-| 2 | The Apple apps | [8d](darwin/v0.1.0/the-boot-against-swanstation.md) | The boot matching SwanStation frame by frame | 🔒 | 8c |
+| 1 | The Apple apps | [8d](darwin/v0.1.0/the-boot-against-swanstation.md) | The boot matching SwanStation frame by frame | 🟢 | — |
 
 Maintenance items are outside this order: they belong to no release (see [Any time: maintenance](#any-time-maintenance)).
 
 ### The Apple apps ([queue](darwin/README.md#v010))
 
-Track 8, the GPU checked against the oracle: 8a, 8b and 6b shipped on 2026-11-29, and with 5g the table's first items emptied. The last two ROADMAP lines without documents were written the same day as 8c and 8d. 8d's one `[user]` question was answered the same day: where psx-spx is silent, the GPU follows SwanStation's recorded behaviour.
+Track 8, the GPU checked against the oracle: 8a, 8b and 6b shipped on 2026-11-29, and with 5g the table's first items emptied. The last two ROADMAP lines without documents were written the same day as 8c and 8d. 8d's one `[user]` question was answered the same day: where psx-spx is silent, the GPU follows SwanStation's recorded behaviour. 8c shipped on 2026-11-30 ([Milestone AE](../assistant/darwin/MILESTONES.md#milestone-ae--dma-and-timers-in-full)), which opened 8d.
 
 | # | Item | Status | Waits on |
 |---|---|---|---|
-| [8c](darwin/v0.1.0/dma-and-timers-in-full.md) | DMA and timers in full | 🟢 | — |
-| [8d](darwin/v0.1.0/the-boot-against-swanstation.md) | The boot matching SwanStation frame by frame | 🔒 | 8c |
+| [8d](darwin/v0.1.0/the-boot-against-swanstation.md) | The boot matching SwanStation frame by frame | 🟢 | — |
 
 ### Ties to later releases
 
