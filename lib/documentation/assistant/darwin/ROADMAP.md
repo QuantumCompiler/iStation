@@ -87,6 +87,7 @@ Then the repository takes the layout and procedure of the user's Apogee reposito
 ## Architecture
 
 - [x] **Provenance headers and notices** — gates the first ported module ([Milestone H](MILESTONES.md#milestone-h--provenance-headers-and-notices))
+- [x] **Brought up to the project-construction spec, 2026-11-29** (the user's call): every backlog item a ticket (`IST-<id>`, its header restating its index row), the [backlog overview](../../backlog/README.md) with Being built now and the build order, an item taken marked in three places, the 13 skills to their contracts, and `lib/scripts/validate_docs.py` checking ticket headers and the overview
 
 ## Maintenance
 

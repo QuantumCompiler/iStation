@@ -11,11 +11,11 @@ The version scheme is one version per roadmap phase (the Version scheme line of 
 
 iStation's documentation is split by kind, then by platform ([the router](../../../lib/documentation/CLAUDE.md)): `lib/documentation/{assistant,backlog,adrs,reference}/<app>/`. Today there is one application, **`darwin`**: the Apple apps, one Swift package at `lib/src/darwin/` with the macOS app (PS1 and PS2) and the iOS app (PS1); what binds one OS alone sits in that kind's `darwin/macos/` or `darwin/ios/`. A second application gets its own folder in each kind and a row in the router. Resolve which application this invocation means, and for work that binds one OS which OS folder, before reading anything else, in order:
 
-1. **The arguments.** An id or table names its queue: `darwin`'s version tables (`v0.1.0`, `v0.2.0`, …) with their numeric tracks (`4e`), and its standing `M<n>` and `A<n>` tables. A named document resolves by the backlog that holds it, and by its folder (`macos/`, `ios/`) to one OS.
+1. **The arguments.** An id or table names its queue: `darwin`'s version tables (`v0.1.0`, `v0.2.0`, …) with their numeric tracks (`4e`), and its standing `M<n>` and `A<n>` tables. A named ticket resolves by the backlog that holds it, and by its folder (`macos/`, `ios/`) to one OS.
 2. **The conversation.** What the work touches: the package, its cores, the apps, their build routines and their tools (`lib/src/darwin/`) are `darwin`'s; a screen, entitlement or setting of one app alone is that OS's folder; what both apps share is `darwin` itself.
 3. **Still ambiguous? Ask.** One AskUserQuestion — which application, or whether the work binds macOS alone, iOS alone or both apps — before anything is treated as decided. Never guess between them. A request for an application that has no folder yet (a web or Windows app, say) is asked about too, never filed under `darwin`.
 
-Everything below reads from the chosen application's folders, written `<app>` (today always `darwin`): its backlog index (`lib/documentation/backlog/<app>/README.md`) is the authority on that queue's tables, numbering, document format and link depths, and its contributor docs (`lib/documentation/assistant/<app>/CLAUDE.md` first) carry the invariants, the clean-room rule first among them. Where this skill says `<app>`, substitute the chosen application's folder name.
+Everything below reads from the chosen application's folders, written `<app>` (today always `darwin`): its backlog index (`lib/documentation/backlog/<app>/README.md`) is the authority on that queue's tables, numbering, ticket format and link depths, and its contributor docs (`lib/documentation/assistant/<app>/CLAUDE.md` first) carry the invariants, the clean-room rule first among them. Where this skill says `<app>`, substitute the chosen application's folder name.
 
 ## 1. Ground in the live state first
 
@@ -37,27 +37,29 @@ With the user, one line per version ("v0.2.0 → v0.3.0, v0.3.0 → v0.4.0, …;
 
 ## 4. The scripted replace — ordered, word-bounded, case-sensitive
 
-One script over the surveyed files, applying replacements in the same order as the moves (descending when bumping up, ascending when collapsing), so a bumped name is never bumped twice: `v0\.3\.0\b` → `v0.4.0` before `v0\.2\.0\b` → `v0.3.0`. Dots escaped and `\b` closing it, so `v0.2.0` never matches inside `v0.2.01`; it also rewrites every link path (`v0.2.0/<file>.md`), matching the directory moves.
+One script over the surveyed files, applying replacements in the same order as the moves (descending when bumping up, ascending when collapsing), so a bumped name is never bumped twice: `v0\.3\.0\b` → `v0.4.0` before `v0\.2\.0\b` → `v0.3.0`. Dots escaped and `\b` closing it, so `v0.2.0` never matches inside `v0.2.01`; it also rewrites every link path (`v0.2.0/<file>.md`), matching the directory moves, and every ticket's **Fix version** field.
 
 - **No pattern touches an id, a bare number or a date**: track numbers don't move with their version (ids are identities), so nothing risks the day in `2026-11-14`.
-- **Left out of the pass and read by hand after**: MILESTONES and every dated **Decisions made** entry. History keeps the version it was made under; only a forward-looking reference there (a pending item's earmark, a shipped spike's pending split) is bumped, as an exact string.
+- **Left out of the pass and read by hand after**: MILESTONES and every dated Decision-log row. History keeps the version it was made under; only a forward-looking reference there (a pending item's earmark, a shipped spike's pending split) is bumped, as an exact string.
 
 ## 5. The judgment edits
 
 - Prose that names a version's theme ("PS1 games boot"), and any narrative the renumber makes false — re-read after the pass and rewritten to stay true.
 - The repo-wide [Versioning](../../../lib/documentation/assistant/darwin/CLAUDE.md#versioning) section's list and ROADMAP's Version scheme line.
 - ROADMAP: the new release's section and theme paragraph under "Planned" (or the removed one deleted); the pass already bumped the surviving headings and links.
+- Anchors the pattern misses: a heading's slug drops the dots (`darwin/README.md#v020`, `ROADMAP.md#v010--the-first-picture`), so every link to a moved version's heading is re-derived by hand.
+- The [backlog overview](../../../lib/documentation/backlog/README.md#keeping-this-page-true): its release sections and **Later releases** rows in the new numbering (the pass bumped their names; their anchors are the line above), a new release's row added or a removed one's deleted, and **The build order** worked out again if the release in progress changed.
 - The index: the new version's table at its release-order position (nearest release first), with its preamble — or the vacated one removed. Every other table keeps its rows: a swap renumbers, it never reorders.
 - **Record the renumber itself**, dated, in the new (or removed) table's preamble: the former versions and what they became, the user's call.
 - SPEC usually needs only what the script did (a targeted version in a scope line): read its diff and confirm it is exactly that.
 
 ## 6. Validate
 
-- `python3 lib/scripts/validate_docs.py lib/documentation` (from the repository root) is clean: each row's Version cell matches its directory, rows ↔ documents both ways, every 🔒 gate names a pending id, every relative link resolves.
+- `python3 lib/scripts/validate_docs.py lib/documentation` (from the repository root) is clean: each row's Version cell matches its directory, rows ↔ tickets both ways, every 🔒 gate names a pending id, every relative link resolves; then a scripted read of what it cannot judge: the [backlog overview](../../../lib/documentation/backlog/README.md#keeping-this-page-true)'s counts, "can start today", the application's section and **Later releases** against the index's rows, and each touched ticket's header (Status, Fix version, Blocked by, Blocks) against its row.
 - Stray-reference greps for the old directory paths and version strings: zero outside history.
 - If an Edit fails because a parallel session touched the file, re-read the live region and re-anchor — never force the stale version over it.
 
 ## 7. Commit, push and report
 
 - **Commit and push** ([Committing and pushing](../../../lib/documentation/assistant/darwin/CLAUDE.md#committing-and-pushing)): one commit on the release branch, staging only this task's paths, its message exactly `v<x.y.z> : Title Case Summary` — no body, no trailers, not even a session's attribution lines — then `git push origin v<x.y.z>`. Never force-push, never push `stable` or a tag; a failed push is reported with its error and left for the user.
-- **Report** the version mapping, the directories moved, how many files the scripted pass touched, every hand edit (the rewritten narratives and the recorded renumber especially), what changed in MILESTONES and SPEC and why only that, and the validation results. If an insert's new table has no documents yet, say so — authoring them is `/istation-backlog-create-item`'s.
+- **Report** the version mapping, the directories moved, how many files the scripted pass touched, every hand edit (the rewritten narratives and the recorded renumber especially), what changed in MILESTONES and SPEC and why only that, and the validation results. If an insert's new table has no tickets yet, say so — authoring them is `/istation-backlog-create-item`'s.
