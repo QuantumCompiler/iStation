@@ -44,4 +44,4 @@ The on-screen pad feeds the same input the controllers do (6e); a connected cont
 - [ ] With a Bluetooth controller connected, the on-screen pad hides, the game plays, and no press reaches a control under the player (the user's run on a device).
 - [ ] `swift test`, the strict build and both iOS routines' builds pass.
 
-**Scope note.** v0.4.0, track 5, iOS only, gated on 5n, 5g, 6e and 5l.
+**Scope note.** v0.4.0, track 5, iOS only, gated on 5n, 6e and 5l (5g shipped: [Milestone AD](../../../../assistant/darwin/MILESTONES.md#milestone-ad--the-picture-on-screen)).

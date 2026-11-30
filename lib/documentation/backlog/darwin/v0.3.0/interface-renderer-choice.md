@@ -28,4 +28,4 @@
 - [ ] With both renderers built, Settings › Video offers the choice and the picture changes renderer between frames.
 - [ ] `swift test` and the strict build pass.
 
-**Scope note.** v0.3.0, track 6, gated on 5g; the Metal renderer's document joins the gate when it is written.
+**Scope note.** v0.3.0, track 6. Its gate, 5g, shipped ([Milestone AD](../../../assistant/darwin/MILESTONES.md#milestone-ad--the-picture-on-screen)); the Metal renderer's document joins the gate when it is written.

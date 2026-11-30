@@ -116,7 +116,7 @@ Tracks 5 and 6 continue (the v0.1.0 preamble tells the story): the library reads
 | 6f | **The narrow interface: memory cards** — gap G8: the card device, its bytes in and out, and a reader for its directory | v0.2.0 | [interface-memory-cards.md](v0.2.0/interface-memory-cards.md) | 🔒 6e |
 | 5k | **Memory cards** — the pane, its empty state, Move to Trash, and the card policy in Settings | v0.2.0 | [memory-cards-pane.md](v0.2.0/memory-cards-pane.md) | 🔒 6f |
 | 6g | **The narrow interface: save states** — gap G7, split first: a versioned format and every device's state | v0.2.0 | [interface-save-states.md](v0.2.0/interface-save-states.md) | 🔒 6d, 6f |
-| 5l | **Save states** — eight slots, replace and load confirmed, older formats refused | v0.2.0 | [save-states-sheet.md](v0.2.0/save-states-sheet.md) | 🔒 6g, 5g |
+| 5l | **Save states** — eight slots, replace and load confirmed, older formats refused | v0.2.0 | [save-states-sheet.md](v0.2.0/save-states-sheet.md) | 🔒 6g |
 | 6h | **The narrow interface: the video standard** — gap G12: PAL or NTSC from GPUSTAT, pacing, and the HUD's target | v0.2.0 | [interface-video-standard.md](v0.2.0/interface-video-standard.md) | 🟢 |
 
 ### v0.3.0
@@ -129,7 +129,7 @@ Tracks 5 and 6 continue: sound, and the choice of renderer once the Metal render
 |---|---|---|---|---|
 | 6i | **The narrow interface: sound** — gap G3, split first: the SPU, `drainAudio`, and AVAudioEngine output | v0.3.0 | [interface-sound.md](v0.3.0/interface-sound.md) | 🟢 |
 | 5m | **Sound settings** — Settings › Audio: volume, muting, output | v0.3.0 | [audio-settings.md](v0.3.0/audio-settings.md) | 🔒 6i |
-| 6j | **Choosing the renderer** — gap G11: the renderer setting and its picker, after the Metal renderer | v0.3.0 | [interface-renderer-choice.md](v0.3.0/interface-renderer-choice.md) | 🔒 5g |
+| 6j | **Choosing the renderer** — gap G11: the renderer setting and its picker, after the Metal renderer | v0.3.0 | [interface-renderer-choice.md](v0.3.0/interface-renderer-choice.md) | 🟢 |
 | 7a | **The analog pad: the DualShock** — iStation's own from psx-spx: analog mode, the sticks, L3 and R3, the pad type | v0.3.0 | [dualshock-analog-pad.md](v0.3.0/dualshock-analog-pad.md) | 🔒 6e |
 | 7b | **Rumble** — the DualShock's two motors, played in a controller's grips through GameController's haptics | v0.3.0 | [dualshock-rumble.md](v0.3.0/dualshock-rumble.md) | 🔒 7a |
 | 7c | **Controllers: the pad type, rumble and player 2** — per port: its mapping, Digital or Analog, rumble, the player lights | v0.3.0 | [controllers-pad-type-rumble-and-player-two.md](v0.3.0/controllers-pad-type-rumble-and-player-two.md) | 🔒 7a, 7b, 5j |
@@ -141,4 +141,4 @@ Track 5 continues on the iPhone: the same view-models, the iPhone's views. Both 
 | # | Item | Version | File | Status |
 |---|---|---|---|---|
 | 5n | **The iPhone app: first run, library and settings** — portrait, the Files picker, a large-title list | v0.4.0 | [iphone-library-and-settings.md](ios/v0.4.0/iphone-library-and-settings.md) | 🔒 5h |
-| 5o | **The iPhone player** — landscape, the on-screen pad, the pause sheet and save states | v0.4.0 | [iphone-player.md](ios/v0.4.0/iphone-player.md) | 🔒 5n, 5g, 6e, 5l |
+| 5o | **The iPhone player** — landscape, the on-screen pad, the pause sheet and save states | v0.4.0 | [iphone-player.md](ios/v0.4.0/iphone-player.md) | 🔒 5n, 6e, 5l |

@@ -35,4 +35,4 @@
 - [ ] A state saved, the app quit and relaunched, and the state loaded, resumes the game where it was.
 - [ ] `swift test` and the strict build pass.
 
-**Scope note.** v0.2.0, track 5, gated on 6g and 5g.
+**Scope note.** v0.2.0, track 5, gated on 6g (5g shipped: [Milestone AD](../../../assistant/darwin/MILESTONES.md#milestone-ad--the-picture-on-screen)).
