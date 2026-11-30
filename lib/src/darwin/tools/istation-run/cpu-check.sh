@@ -15,5 +15,7 @@ WORK=$(mktemp -d /tmp/istation-cpu-check-XXXXXX)
 .build/release/istation-run run --bios "$WORK/cpu-check.bin" --frames 1 --instructions "$WORK/swift.trace" --full-state-interval 1
 echo "Traces in $WORK"
 # The program is about 1,150 instructions before its endless loop, two records each with a full state:
-# both traces must reach well into the loop for their agreement to mean anything.
-.build/release/istation-run diff "$WORK/projectpsx.trace" "$WORK/swift.trace" --min-records 3000
+# both traces must reach well into the loop for their agreement to mean anything. Cycles are ignored:
+# since 8d the Swift console's fetches take psx-spx's and SwanStation's times — the BIOS's word access,
+# RAM's 6-cycle access, the instruction cache — where ProjectPSX's take 1 and 20.
+.build/release/istation-run diff "$WORK/projectpsx.trace" "$WORK/swift.trace" --ignore-cycles --min-records 3000

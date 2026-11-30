@@ -18,6 +18,11 @@ public enum PS1Error: Error, Equatable, Sendable {
 /// Its devices run at the CPU's real rate, loads' wait states and DMA's stalls included; ProjectPSX
 /// instead runs them three times faster than its loads-cost-nothing CPU. The timers are caught up
 /// within a slice whenever the guest reads or writes one (`PS1Bus.sliceCycles`).
+///
+/// Where it departs from ProjectPSX's loop, as SwanStation's recorded RAM shows (8d, 2026-11-30; psx-spx
+/// gives no rule): the slice the vertical blank comes in ends at the blank's cycle, so a frame ends
+/// within an instruction of it rather than up to a slice later; and a slice's interrupts are taken
+/// after the next slice's first instruction, not at once.
 public final class PS1Machine<Tracer: R3000ATracer> {
     /// No GTE until v0.2.0: COP2, LWC2 and SWC2 raise Coprocessor Unusable even with SR's CU2 set.
     public typealias CPU = R3000A<PS1Bus, NoCoprocessor2, Tracer>
@@ -42,6 +47,8 @@ public final class PS1Machine<Tracer: R3000ATracer> {
     @exclusivity(unchecked) @usableFromInline var watchesPC = true
     @usableFromInline var exeToBoot: PSEXE?
     @exclusivity(unchecked) var shellReached = false
+    /// The slice before ended: its interrupts are taken after the next instruction.
+    @exclusivity(unchecked) @usableFromInline var checksInterruptsAfterAStep = false
 
     @inlinable static var sliceCycles: Int { 100 }
 
@@ -127,16 +134,53 @@ public final class PS1Machine<Tracer: R3000ATracer> {
         // slice can start with cycles already on it, a DMA's stall from the last slice's end, and when
         // they fill it the CPU runs none: it is stalled. A slice counts one frame however many fields
         // end in it, so a single store whose stall outlasts a field (a sync mode 2 list can) counts one.
-        if watchesPC, bus.sliceCycles < Self.sliceCycles, Self.isWatched(cpu.pc) { watch() }
-        while bus.sliceCycles < Self.sliceCycles {
-            bus.sliceCycles &+= cpu.step()
-            if watchesPC, Self.isWatched(cpu.pc), bus.sliceCycles < Self.sliceCycles { watch() }
+        //
+        // The slice the vertical blank comes in ends at the blank's cycle, so the frame ends where
+        // SwanStation's does (8d, 2026-11-30, read from its recorded RAM over a loop of stores, Y2 at 46
+        // places): after the last instruction whose fetch's wait states end by the blank's cycle, rounded
+        // up — the fetch's own cycle may pass it. The cycles from there to the blank are the next
+        // instruction's, which runs in the next slice: it starts that many cycles in debt (`credit`).
+        // An instruction's wait states include an interrupt's thrown-away fetch, when one was just taken
+        // before it (`cpu.pendingExceptionCycles`), as its step adds them.
+        let toBlank = bus.gpu.cyclesToVerticalBlank
+        var credit = 0
+        if toBlank > Self.sliceCycles {
+            if watchesPC, bus.sliceCycles < Self.sliceCycles, Self.isWatched(cpu.pc) { watch() }
+            if checksInterruptsAfterAStep, bus.sliceCycles < Self.sliceCycles {
+                stepThenTakeInterrupts()
+                if watchesPC, bus.sliceCycles < Self.sliceCycles, Self.isWatched(cpu.pc) { watch() }
+            }
+            while bus.sliceCycles < Self.sliceCycles {
+                bus.sliceCycles &+= cpu.step()
+                if watchesPC, Self.isWatched(cpu.pc), bus.sliceCycles < Self.sliceCycles { watch() }
+            }
+        } else {
+            while bus.sliceCycles < toBlank && bus.sliceCycles &+ bus.fetchCycles(cpu.pc) &+ cpu.pendingExceptionCycles &- 1 <= toBlank {
+                if watchesPC, Self.isWatched(cpu.pc) { watch() }
+                if checksInterruptsAfterAStep { stepThenTakeInterrupts() } else { bus.sliceCycles &+= cpu.step() }
+            }
+            if bus.sliceCycles < toBlank {
+                credit = toBlank &- bus.sliceCycles
+                bus.sliceCycles = toBlank
+            }
         }
         elapsedCycles &+= UInt64(bus.sliceCycles)
         let frameEnded = bus.endSlice()
+        bus.sliceCycles &-= credit
         if frameEnded { frames += 1 }
-        cpu.handleInterrupts()
+        // An interrupt the slice raised is taken after the next instruction: SwanStation's recorded RAM
+        // shows the vertical blank's handler entered one instruction after its frame ends (8d,
+        // 2026-11-30). ProjectPSX takes it at once, at the slice's end.
+        checksInterruptsAfterAStep = true
         return frameEnded
+    }
+
+    /// Runs one instruction, then takes any interrupt pending (`runSlice`).
+    @usableFromInline
+    func stepThenTakeInterrupts() {
+        bus.sliceCycles &+= cpu.step()
+        checksInterruptsAfterAStep = false
+        cpu.handleInterrupts()
     }
 
     /// The PC is one of the three watched addresses: hears putchar when captured, and takes the shell's

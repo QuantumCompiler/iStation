@@ -6,6 +6,12 @@
 /// The GPU: its timing, GPUSTAT, GPUREAD and the GP1 display commands (this file), GP0's commands and
 /// transfers (`GPUCommands.swift`), the rasterizer (`GPURasterizer.swift`) and VRAM (`VRAM.swift`). Its
 /// stored state lives here, since an extension can't hold any.
+///
+/// Where its timing departs from ProjectPSX: the vertical blank — its interrupt and the console's frame
+/// — starts at GP1(07h)'s Y2 (psx-spx), not at the field's end; and Y2 is 0FFh at power-on and after
+/// GP1(00h), with the first field's blank no earlier than line 255. That follows SwanStation's recorded
+/// RAM over psx-spx's 010h + 240: the user's call (8d, 2026-11-30), since psx-spx's 100h shifts every
+/// frame's end by a line and RAM then differs from frame 0 on every image.
 public final class GPU {
     // Every stored `var` is `@exclusivity(unchecked)`: the console ticks the GPU and reads its sync every
     // slice, DMA hands GP0 a word at a time, and a checked access costs each of them (ADR 0015 §4).
@@ -64,8 +70,16 @@ public final class GPU {
     @exclusivity(unchecked) var displayX2: UInt32 = 0xC00
     /// GP1(07h)'s vertical display range, in scanlines from the field's start: where it begins.
     @exclusivity(unchecked) public internal(set) var displayY1: UInt32 = 0x010
-    /// GP1(07h)'s vertical display range: where it ends.
-    @exclusivity(unchecked) public internal(set) var displayY2: UInt32 = 0x100
+    /// GP1(07h)'s vertical display range: where it ends, and where the vertical blank starts. psx-spx's
+    /// GP1(00h) sets 010h + 240; SwanStation's recorded RAM put the blank at line 255 at power-on and
+    /// after GP1(00h) alike, so both set 0FFh: the user's call over psx-spx (8d, 2026-11-30).
+    @exclusivity(unchecked) public internal(set) var displayY2: UInt32 = 0x0FF
+    /// The first field since power-on, whose vertical blank SwanStation's recorded RAM puts at line 255
+    /// or Y2, the later (8d, 2026-11-30): a Y2 written before line 255 takes effect from the next field.
+    @exclusivity(unchecked) var isFirstField = true
+    /// The vertical blank started since the bus last took it (`PS1Bus.endSlice`): its interrupt is due.
+    /// A frame can end without it, where Y2 is past the field (`tick`).
+    @exclusivity(unchecked) var verticalBlankInterruptDue = false
 
     // MARK: GP0's buffer and transfers (`GPUCommands.swift`)
 
@@ -172,19 +186,23 @@ public final class GPU {
         return whole &* cpuCycleLength &+ rest &* cpuCycleLength / videoCycleLength
     }
 
-    /// Advances by `cycles` of the CPU clock; true when a field ends, which raises the vertical blank.
+    /// Advances by `cycles` of the CPU clock; true when the console's frame ends: as the vertical blank
+    /// starts, which also sets `verticalBlankInterruptDue`, or at the field's end when no blank starts
+    /// in it.
     ///
-    /// The interrupt comes at the field's end whatever GP1(07h)'s Y2 holds, as in ProjectPSX; psx-spx
-    /// implies it follows Y2 (a Y2 past the field stops it). Kept until SwanStation's frame comparison
-    /// (3g) says where it lands: the console counts frames by the same return value, so moving it needs
-    /// the bus to separate the two.
+    /// The vertical blank starts as the beam reaches GP1(07h)'s Y2 (psx-spx: Y2 ends the display's
+    /// lines), where SwanStation's recorded RAM puts its interrupt and its frame's end too (8d,
+    /// 2026-11-30). ProjectPSX raises it at the field's end, whatever Y2 holds. A Y2 past the field's
+    /// lines raises no interrupt — psx-spx, GP1(07h): "If Y2 is set to a much too large value, then the
+    /// hardware stops to generate vblank interrupts" — but the console still counts its frames by
+    /// fields, so its frame ends at the field's end without one.
     func tick(_ cycles: Int) -> Bool {
         lineTime &+= cycles &* Self.cpuCycleLength
         return endLinesPassed()
     }
 
-    /// Ends every line `lineTime` has passed, as `tick` does; true when a field ends. A display mode
-    /// whose shorter line the beam is already past ends that line at once.
+    /// Ends every line `lineTime` has passed, as `tick` does; true when the console's frame ends. A
+    /// display mode whose shorter line the beam is already past ends that line at once.
     func endLinesPassed() -> Bool {
         let lineLength = horizontalTiming &* Self.videoCycleLength
         var fieldEnded = false
@@ -192,7 +210,20 @@ public final class GPU {
             lineTime &-= lineLength
             scanline += 1
             if !verticalResolution480 { oddLine = scanline & 0x1 != 0 }
+            let blankLine = isFirstField ? max(Int(displayY2), 0xFF) : Int(displayY2)
+            if scanline == blankLine && scanline < fieldLines {
+                fieldEnded = true
+                verticalBlankInterruptDue = true
+            }
             if scanline >= fieldLines {
+                isFirstField = false
+                // The field's end: the frame's where Y2 is past it, with no interrupt (psx-spx); where Y2
+                // is 0, the vertical blank's, at the next field's first line.
+                if blankLine >= fieldLines { fieldEnded = true }
+                if blankLine == 0 {
+                    fieldEnded = true
+                    verticalBlankInterruptDue = true
+                }
                 scanline = 0
                 shortField = verticalInterlace && !shortField
                 if verticalInterlace && verticalResolution480 {
@@ -203,10 +234,21 @@ public final class GPU {
                     // `oddLine` follows the scanline instead; ProjectPSX drives it only at 480 lines.
                     interlaceField.toggle()
                 }
-                fieldEnded = true
             }
         }
         return fieldEnded
+    }
+
+    /// CPU cycles, at least 1, until the vertical blank starts (`endLinesPassed`), rounded up: where the
+    /// console ends a slice, so a frame ends at the instruction its blank comes in, as SwanStation's
+    /// frames do (8d, 2026-11-30).
+    @usableFromInline var cyclesToVerticalBlank: Int {
+        let blankLine = isFirstField ? max(Int(displayY2), 0xFF) : Int(displayY2)
+        let lines = blankLine < fieldLines && blankLine > scanline ? blankLine - scanline
+            : blankLine < fieldLines && blankLine != 0 ? fieldLines - scanline + blankLine
+            : fieldLines - scanline
+        let units = lines &* horizontalTiming &* Self.videoCycleLength &- lineTime
+        return max(1, (units &+ Self.cpuCycleLength &- 1) / Self.cpuCycleLength)
     }
 
     /// The current field's scanlines: psx-spx's 263 (NTSC) or 314 (PAL), and with interlace 262.5 or
@@ -217,7 +259,9 @@ public final class GPU {
     }
 
     /// Outside the display's vertical range: the timers' vertical blank, and GPUSTAT's bit 31 reads 0.
-    var inVerticalBlank: Bool { UInt32(scanline) < displayY1 || UInt32(scanline) > displayY2 }
+    /// It starts at line Y2, the line the vertical blank's interrupt comes at (`endLinesPassed`), so the
+    /// timers and the interrupt agree: psx-spx's Y2 ends the display, its last line Y2 − 1.
+    var inVerticalBlank: Bool { UInt32(scanline) < displayY1 || UInt32(scanline) >= displayY2 }
 
     /// The dot clock's divider and the blanks, for timers 0 and 1.
     var videoSync: VideoSync {
@@ -345,7 +389,7 @@ public final class GPU {
         displayX1 = 0x200
         displayX2 = 0xC00
         displayY1 = 0x010
-        displayY2 = 0x100
+        displayY2 = 0x0FF
         setDisplayMode(0)
         setDrawMode(0)
         setTextureWindow(0)

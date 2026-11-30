@@ -69,6 +69,18 @@ final class TestBus: R3000ABus {
     }
 
     func word(at address: UInt32) -> UInt32 { try! load32(address) }
+
+    /// The addresses and values of the stores made with the cache isolated, in order.
+    var isolatedStores: [UInt32] = []
+    var isolatedValues: [UInt32] = []
+    func storeToIsolatedCache(_ address: UInt32, _ value: UInt32) {
+        isolatedStores.append(address)
+        isolatedValues.append(value)
+    }
+
+    /// What every fetch's wait states would be, for an exception's thrown-away fetch.
+    var prefetchWait = 0
+    func prefetchWaitCycles(_ address: UInt32) -> Int { prefetchWait }
 }
 
 // MARK: - Running a program

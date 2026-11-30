@@ -377,7 +377,7 @@ import Testing
         #expect(gpu.displayStartY == 0)
         #expect(gpu.displayDisabled)
         #expect(gpu.displayX1 == 0x200)
-        #expect(gpu.displayY2 == 0x100)
+        #expect(gpu.displayY2 == 0x0FF) // SwanStation's blank at line 255 (8d); psx-spx's 010h + 240
     }
 
     @Test func gp1_08hsBit2Means480LinesOnlyWithInterlace() throws {

@@ -18,6 +18,18 @@ func makeMachine(bios: [UInt8] = makeBIOS(), capturesBIOSPutchar: Bool = false) 
     try! PS1Machine(bios: bios, tracer: NoTracer(), capturesBIOSPutchar: capturesBIOSPutchar)
 }
 
+/// Cache control as the BIOS leaves it for an EXE, the last write of psx-spx's flush sequence (RAM, DS,
+/// IBLKSZ 4 words, IS1, RDPRI, NOPAD, BGNT, LDSCH): the instruction cache enabled.
+let biosCacheControl: UInt32 = 0x1_E988
+
+/// `machine` with cache control as the BIOS leaves it (`biosCacheControl`): for a test whose EXE's
+/// timing counts the instruction cache, which is off at power-on.
+@discardableResult
+func enablingTheInstructionCache<Tracer: R3000ATracer>(_ machine: PS1Machine<Tracer>) -> PS1Machine<Tracer> {
+    try! machine.bus.store32(0xFFFE_0130, biosCacheControl)
+    return machine
+}
+
 /// Where test programs load: the PS-EXE convention.
 let programOrigin: UInt32 = 0x8001_0000
 

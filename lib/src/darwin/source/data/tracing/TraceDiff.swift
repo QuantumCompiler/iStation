@@ -20,7 +20,8 @@ public struct TraceDivergence: Equatable, Sendable {
 /// The first divergence between two traces: the bug, when one is a port and the other its reference.
 public enum TraceDiff {
     /// Compares every field of every record in order. `ignoringCycles` skips cycle counts where two
-    /// consoles' timings are known to differ: only v0.0.1's gate does, against ProjectPSX's instructions.
+    /// consoles' timings are known to differ: v0.0.1's gate, against ProjectPSX's instructions, and since
+    /// 8d the CPU check (`cpu-check.sh`), whose fetch timings now differ from ProjectPSX's.
     /// Run in a task that is cancelled — the Tools pane's Compare, a new trace chosen meanwhile — it
     /// throws `CancellationError`, checked every `cancellationInterval` records from the first, so a
     /// trace of gigabytes stops within a few thousand; outside a task it reads to the end.

@@ -25,6 +25,15 @@
 ///   channel, which is saturated to 0–FFh before its low 3 bits go. psx-spx: a polygon dithers only when
 ///   Gouraud-shaded or modulated, a line always, a rectangle never. ProjectPSX reads the bit (`:995`) and
 ///   never applies it.
+/// - Where psx-spx is silent, SwanStation's recorded guest-visible VRAM decides (the user's call of
+///   2026-11-29; 8d's readings of 2026-11-30, each named where it is made, never from its source):
+///   - a triangle's colours and texcoords step across its plane in 12 fraction bits from its leftmost
+///     vertex plus a half (`planeSteps`), where ProjectPSX weights the vertices at each pixel and rounds
+///     down (`:575–600`);
+///   - a pixel is dithered and cut to 15 bits before it is blended, and blended in 5 bits a channel
+///     (`plot`), where ProjectPSX blends 8 (`:1173–1200`).
+///   - a line steps in fixed point from its left end (`drawLine`), where
+///     ProjectPSX steps from its first vertex by Bresenham (`:697–743`) and its colour in floating point.
 /// - An untextured pixel's bit 15 is 0, ORed with GP0(E6h)'s (psx-spx, "Mask Bit Setting"). ProjectPSX's
 ///   flat polygon keeps its command byte in its colour's top byte (`GetRgbColor`, `:1214–1217`), where
 ///   its mask check (`:567`) finds it set.
@@ -123,12 +132,17 @@ extension GPU {
 
     /// ProjectPSX's `rasterizeTri` (`:511–631`): the triangle's bounding box, clipped to the drawing area,
     /// walked with three edge functions, each pixel drawn where all three are positive, or 0 on a top or
-    /// left edge (the top-left rule, `:538–547`). The pixel is sampled at its whole coordinate, and a
-    /// colour or texcoord is the vertices' weighted by the edge functions there, rounded down.
+    /// left edge (the top-left rule, `:538–547`). The pixel is sampled at its whole coordinate. A colour
+    /// or texcoord is stepped across the plane as SwanStation's recorded VRAM shows (`Self.planeSteps`).
     func rasterizeTriangle(_ v0: RasterVertex, _ second: RasterVertex, _ third: RasterVertex, _ primitive: RasterPrimitive) {
         var v1 = second, v2 = third
         var area = Self.orient2d(v0.x, v0.y, v1.x, v1.y, v2.x, v2.y)
         if area == 0 { return }
+        // The vertex the plane steps from: the least X, the later in the command's order on a tie, chosen
+        // before the winding swap below reorders them.
+        var base = v0
+        if v1.x <= base.x { base = v1 }
+        if v2.x <= base.x { base = v2 }
         // Wound the other way: two vertices swapped, so each edge function is positive inside.
         if area < 0 {
             swap(&v1, &v2)
@@ -155,31 +169,48 @@ extension GPU {
         var w1Row = Self.orient2d(v2.x, v2.y, v0.x, v0.y, left, top) + bias1
         var w2Row = Self.orient2d(v0.x, v0.y, v1.x, v1.y, left, top) + bias2
 
+        // Each value's steps across X and down Y, in 12 fraction bits, and its value at (left, top): the
+        // base vertex's, plus a half, stepped there. A value at a pixel is its fixed-point value rounded down.
+        let redStep = Self.planeSteps(v0.x, v0.y, v0.red, v1.x, v1.y, v1.red, v2.x, v2.y, v2.red, area)
+        let greenStep = Self.planeSteps(v0.x, v0.y, v0.green, v1.x, v1.y, v1.green, v2.x, v2.y, v2.green, area)
+        let blueStep = Self.planeSteps(v0.x, v0.y, v0.blue, v1.x, v1.y, v1.blue, v2.x, v2.y, v2.blue, area)
+        let uStep = Self.planeSteps(v0.x, v0.y, v0.u, v1.x, v1.y, v1.u, v2.x, v2.y, v2.u, area)
+        let vStep = Self.planeSteps(v0.x, v0.y, v0.v, v1.x, v1.y, v1.v, v2.x, v2.y, v2.v, area)
+        let dx = left - base.x, dy = top - base.y
+        var redRow = base.red << 12 + 1 << 11 + redStep.x * dx + redStep.y * dy
+        var greenRow = base.green << 12 + 1 << 11 + greenStep.x * dx + greenStep.y * dy
+        var blueRow = base.blue << 12 + 1 << 11 + blueStep.x * dx + blueStep.y * dy
+        var uRow = base.u << 12 + 1 << 11 + uStep.x * dx + uStep.y * dy
+        var vRow = base.v << 12 + 1 << 11 + vStep.x * dx + vStep.y * dy
+
         let checksMask = checksMaskBeforeDrawing
         for y in top..<bottom {
             var w0 = w0Row, w1 = w1Row, w2 = w2Row
+            var redAt = redRow, greenAt = greenRow, blueAt = blueRow, uAt = uRow, vAt = vRow
             for x in left..<right {
                 defer {
                     w0 &+= a12
                     w1 &+= a20
                     w2 &+= a01
+                    redAt &+= redStep.x
+                    greenAt &+= greenStep.x
+                    blueAt &+= blueStep.x
+                    uAt &+= uStep.x
+                    vAt &+= vStep.x
                 }
                 guard (w0 | w1 | w2) >= 0 else { continue }
                 if checksMask && vram[x, y] & 0x8000 != 0 { continue }
-                // The weights without the top-left rule's bias, which sum to the area.
-                let weight0 = w0 - bias0, weight1 = w1 - bias1, weight2 = w2 - bias2
                 var red = v0.red, green = v0.green, blue = v0.blue
                 if primitive.isShaded {
-                    red = (v0.red * weight0 + v1.red * weight1 + v2.red * weight2) / area
-                    green = (v0.green * weight0 + v1.green * weight1 + v2.green * weight2) / area
-                    blue = (v0.blue * weight0 + v1.blue * weight1 + v2.blue * weight2) / area
+                    red = min(max(redAt >> 12, 0), 0xFF)
+                    green = min(max(greenAt >> 12, 0), 0xFF)
+                    blue = min(max(blueAt >> 12, 0), 0xFF)
                 }
                 var bit15: UInt16 = 0
                 var blends = primitive.isSemiTransparent
                 if primitive.isTextured {
-                    let u = (v0.u * weight0 + v1.u * weight1 + v2.u * weight2) / area
-                    let v = (v0.v * weight0 + v1.v * weight1 + v2.v * weight2) / area
-                    let texel = texel(u: u, v: v, clutX: primitive.clutX, clutY: primitive.clutY)
+                    // `texel(u:v:…)` keeps each texcoord's low 8 bits.
+                    let texel = texel(u: uAt >> 12, v: vAt >> 12, clutX: primitive.clutX, clutY: primitive.clutY)
                     // psx-spx: a texel of 0000h is fully transparent (`:593`).
                     if texel == 0 { continue }
                     let texelRed = Int(texel & 0x1F) << 3
@@ -203,7 +234,27 @@ extension GPU {
             w0Row &+= b12
             w1Row &+= b20
             w2Row &+= b01
+            redRow &+= redStep.y
+            greenRow &+= greenStep.y
+            blueRow &+= blueStep.y
+            uRow &+= uStep.y
+            vRow &+= vStep.y
         }
+    }
+
+    /// A value's steps across the triangle's plane, one a pixel across X and one down Y, in 12 fraction
+    /// bits, each rounded toward zero: iStation's reading of SwanStation's recorded VRAM (8d, 2026-11-30),
+    /// as is stepping from the leftmost vertex plus a half. psx-spx gives no rule for rounding a colour or
+    /// texcoord; 8a weighted the three vertices by the edge functions at each pixel and rounded down, one
+    /// 5-bit step under SwanStation in places and another texel. `area` is the signed doubled area of the
+    /// vertices in the order given, so the steps hold whichever way the triangle is wound.
+    @inline(__always)
+    static func planeSteps(
+        _ x0: Int, _ y0: Int, _ c0: Int, _ x1: Int, _ y1: Int, _ c1: Int, _ x2: Int, _ y2: Int, _ c2: Int, _ area: Int
+    ) -> (x: Int, y: Int) {
+        let acrossX = (c1 - c0) * (y2 - y0) - (c2 - c0) * (y1 - y0)
+        let downY = (c2 - c0) * (x1 - x0) - (c1 - c0) * (x2 - x0)
+        return ((acrossX << 12) / area, (downY << 12) / area)
     }
 
     /// ProjectPSX's `orient2d` (`:980–982`): twice the signed area of a, b, c, positive when c is on
@@ -300,8 +351,12 @@ extension GPU {
     /// GP0(40h–5Fh): one line segment, ProjectPSX's `rasterizeLine` (`:682–746`), from the `start` vertex
     /// word to the `end` one, its colours 24-bit RGB (equal on a flat line). `command` is the line's
     /// first word, for its flags (bit 25, semi-transparent); a polyline hands each segment in turn.
-    /// Stepped as Bresenham steps it, both ends drawn (psx-spx), its colour stepped in floating point
-    /// (the decision of 2026-11-29). psx-spx: a line dithers, mono or shaded, where GP0(E1h) asks.
+    /// Both ends drawn (psx-spx). psx-spx gives no line algorithm: its stepping is iStation's reading of
+    /// SwanStation's recorded VRAM (8d, 2026-11-30), from its left end, its
+    /// minor coordinate in 16 fraction bits and each colour channel in 12; 8a stepped it as ProjectPSX's
+    /// Bresenham does (`:697–743`) and its colour in floating point (`interpolate`, `:1223–1232`), a
+    /// column over and a step off on steep lines. psx-spx: a line dithers, mono or shaded, where GP0(E1h)
+    /// asks.
     func drawLine(command: UInt32, from start: UInt32, to end: UInt32, startColor: UInt32, endColor: UInt32) {
         var x = Self.signed11(start & 0xFFFF), y = Self.signed11(start >> 16)
         let endX = Self.signed11(end & 0xFFFF), endY = Self.signed11(end >> 16)
@@ -309,54 +364,57 @@ extension GPU {
         if abs(x - endX) > 0x3FF || abs(y - endY) > 0x1FF { return }
         x += drawingOffsetX
         y += drawingOffsetY
-        let w = endX + drawingOffsetX - x, h = endY + drawingOffsetY - y
-        // The major axis steps every pixel; the minor one when its error passes the major's length
-        // (`:697–743`).
-        let dx1 = w.signum(), dy1 = h.signum()
-        var dx2 = dx1, dy2 = 0
-        var longest = abs(w), shortest = abs(h)
-        if !(longest > shortest) {
-            longest = abs(h)
-            shortest = abs(w)
-            dy2 = h.signum()
-            dx2 = 0
+        var toX = endX + drawingOffsetX, toY = endY + drawingOffsetY
+        var fromColor = startColor, toColor = endColor
+        // psx-spx: a line whose ends meet is one pixel in its first colour; ProjectPSX's ratio is 0/0.
+        let length = max(abs(toX - x), abs(toY - y))
+        // The line runs from its left end, its colours with it — from its second vertex where both share
+        // X — so X never steps down.
+        if length != 0 && toX <= x {
+            swap(&x, &toX)
+            swap(&y, &toY)
+            swap(&fromColor, &toColor)
         }
+        let wide = toX - x >= abs(toY - y)
+        let divisor = max(length, 1), yStep = toY < y ? -1 : 1
+        // The minor coordinate in 16 fraction bits. Across a wide line, Y's step is rounded away from zero,
+        // from a half — less one going up — so a tie rounds away from the start; down a tall one, X's step
+        // (never negative) is rounded down, from a half less one, so a tie rounds left.
+        let minorStep = wide ? Self.divideAwayFromZero((toY - y) << 16, divisor) : ((toX - x) << 16) / divisor
+        var minor = wide ? y << 16 + 1 << 15 - (yStep < 0 ? 1 : 0) : x << 16 + 1 << 15 - 1
+        // Each channel in 12 fraction bits from its start plus a half, its step rounded toward zero.
+        var red = Int(fromColor & 0xFF) << 12 + 1 << 11
+        var green = Int((fromColor >> 8) & 0xFF) << 12 + 1 << 11
+        var blue = Int((fromColor >> 16) & 0xFF) << 12 + 1 << 11
+        let redStep = ((Int(toColor & 0xFF) - Int(fromColor & 0xFF)) << 12) / divisor
+        let greenStep = ((Int((toColor >> 8) & 0xFF) - Int((fromColor >> 8) & 0xFF)) << 12) / divisor
+        let blueStep = ((Int((toColor >> 16) & 0xFF) - Int((fromColor >> 16) & 0xFF)) << 12) / divisor
         let semiTransparent = command & (1 << 25) != 0, dithered = dithers, checksMask = checksMaskBeforeDrawing
         let left = drawingAreaLeft, top = drawingAreaTop, right = drawingAreaRight, bottom = drawingAreaBottom
-        let startRed = Int(startColor & 0xFF), startGreen = Int((startColor >> 8) & 0xFF), startBlue = Int((startColor >> 16) & 0xFF)
-        let endRed = Int(endColor & 0xFF), endGreen = Int((endColor >> 8) & 0xFF), endBlue = Int((endColor >> 16) & 0xFF)
-        var numerator = longest >> 1
-        for step in 0...longest {
-            // psx-spx: a line whose ends meet is one pixel in its first colour; ProjectPSX's ratio is 0/0.
-            let ratio: Float = longest == 0 ? 0 : Float(step) / Float(longest)
+        for step in 0...length {
+            let px = wide ? x + step : minor >> 16, py = wide ? minor >> 16 : y + step * yStep
             // The drawing area with its right and bottom edges inside, as psx-spx has it (ProjectPSX's
             // `:724` leaves them out).
-            if x >= left && x <= right && y >= top && y <= bottom && !(checksMask && vram[x, y] & 0x8000 != 0) {
+            if px >= left && px <= right && py >= top && py <= bottom && !(checksMask && vram[px, py] & 0x8000 != 0) {
                 plot(
-                    x: x, y: y,
-                    red: Self.lineColor(startRed, endRed, ratio),
-                    green: Self.lineColor(startGreen, endGreen, ratio),
-                    blue: Self.lineColor(startBlue, endBlue, ratio),
+                    x: px, y: py,
+                    red: min(max(red >> 12, 0), 0xFF),
+                    green: min(max(green >> 12, 0), 0xFF),
+                    blue: min(max(blue >> 12, 0), 0xFF),
                     blends: semiTransparent, dithers: dithered, bit15: 0
                 )
             }
-            numerator += shortest
-            if !(numerator < longest) {
-                numerator -= longest
-                x += dx1
-                y += dy1
-            } else {
-                x += dx2
-                y += dy2
-            }
+            minor &+= minorStep
+            red &+= redStep
+            green &+= greenStep
+            blue &+= blueStep
         }
     }
 
-    /// ProjectPSX's colour step along a line (`interpolate`, `:1223–1232`): `ratio` of the way from one
-    /// channel to the other, in single precision, the fraction dropped as its byte cast drops it.
+    /// `value` / `divisor` (positive) rounded away from zero.
     @inline(__always)
-    static func lineColor(_ from: Int, _ to: Int, _ ratio: Float) -> Int {
-        min(Int(Float(to) * ratio + Float(from) * (1 - ratio)), 0xFF)
+    static func divideAwayFromZero(_ value: Int, _ divisor: Int) -> Int {
+        value >= 0 ? (value + divisor - 1) / divisor : -((divisor - 1 - value) / divisor)
     }
 
     // MARK: - Texels and pixels
@@ -391,43 +449,45 @@ extension GPU {
         min((texel * color) >> 7, 0xFF)
     }
 
-    /// A pixel's colour, 8 bits a channel, finished and written at (`x`, `y`), which is inside VRAM: as
-    /// ProjectPSX finishes one (`:613–619`, `:856–862`, `:726–732`), blended over the pixel there when
-    /// `blends` (`handleSemiTransp`, `:1173–1200`), then dithered when `dithers`, then written as 15 bits
-    /// with `bit15` and GP0(E6h)'s mask bit. Dithering after the blend is iStation's own order, which
-    /// psx-spx doesn't state. 8b's comparison found SwanStation dithering the front colour before the
-    /// blend (`gpu-check-image drawn`'s GP0(32h) triangle, 2026-11-29); with psx-spx silent, the order
-    /// stays and the difference is listed.
+    /// A pixel's colour, 8 bits a channel, finished and written at (`x`, `y`), which is inside VRAM:
+    /// dithered when `dithers` and cut to 15 bits, then blended over the pixel there when `blends`
+    /// (`handleSemiTransp`, `:1173–1200`), each channel in 5 bits, then written with `bit15` and GP0(E6h)'s
+    /// mask bit. psx-spx's dithering and semi-transparency sections never name each other: the order, and
+    /// blending the 15-bit front colour rather than ProjectPSX's 8-bit one (`:613–619`, `:856–862`,
+    /// `:726–732`), are iStation's reading of SwanStation's recorded VRAM (8d, 2026-11-30), which matched
+    /// it on every pixel of every mode, dithered and not. 8a blended over 8 bits and then dithered.
     @inline(__always)
     func plot(x: Int, y: Int, red: Int, green: Int, blue: Int, blends: Bool, dithers: Bool, bit15: UInt16) {
         var red = red, green = green, blue = blue
-        if blends {
-            // The background widened from 15 bits: the divergence one VRAM makes.
-            let back = Int(vram[x, y]), mode = semiTransparencyMode
-            red = Self.blend((back & 0x1F) << 3, red, mode)
-            green = Self.blend(((back >> 5) & 0x1F) << 3, green, mode)
-            blue = Self.blend(((back >> 10) & 0x1F) << 3, blue, mode)
-        }
         if dithers {
             let offset = Self.ditherOffset(x: x, y: y)
             red = min(max(red + offset, 0), 0xFF)
             green = min(max(green + offset, 0), 0xFF)
             blue = min(max(blue + offset, 0), 0xFF)
         }
-        let color = red >> 3 | (green >> 3) << 5 | (blue >> 3) << 10
+        red >>= 3
+        green >>= 3
+        blue >>= 3
+        if blends {
+            let back = Int(vram[x, y]), mode = semiTransparencyMode
+            red = Self.blend(back & 0x1F, red, mode)
+            green = Self.blend((back >> 5) & 0x1F, green, mode)
+            blue = Self.blend((back >> 10) & 0x1F, blue, mode)
+        }
+        let color = red | green << 5 | blue << 10
         vram[x, y] = UInt16(truncatingIfNeeded: color) | bit15 | maskWhileDrawing
     }
 
     /// One channel of psx-spx's four semi-transparency modes, as ProjectPSX blends them
-    /// (`handleSemiTransp`, `:1173–1200`), each saturated to 0–FFh: 0 B/2 + F/2, 1 B + F, 2 B − F,
-    /// 3 B + F/4.
+    /// (`handleSemiTransp`, `:1173–1200`) but over 5 bits, each saturated to 0–1Fh: 0 B/2 + F/2, 1 B + F,
+    /// 2 B − F, 3 B + F/4.
     @inline(__always)
     static func blend(_ back: Int, _ front: Int, _ mode: Int) -> Int {
         switch mode {
         case 0: (back + front) >> 1
-        case 1: min(back + front, 0xFF)
+        case 1: min(back + front, 0x1F)
         case 2: max(back - front, 0)
-        default: min(back + (front >> 2), 0xFF)
+        default: min(back + (front >> 2), 0x1F)
         }
     }
 

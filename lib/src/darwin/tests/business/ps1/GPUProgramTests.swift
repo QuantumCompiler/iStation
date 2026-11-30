@@ -170,13 +170,15 @@ import Testing
         }
         // The triangle (0, 0), (N, 0), (0, N), N = 16. By the top-left rule its top edge (y = 0) and left
         // edge (x = 0) are drawn and the edge between (N, 0) and (0, N) isn't: its pixels are those with
-        // x + y < N. Each corner's weight at a pixel is the edge function opposite it, N(N − x − y), Nx and
-        // Ny, out of N², twice the area; a channel is Σ colour × weight / N², rounded down, which is
-        // (c0 (N − x − y) + c1 x + c2 y) / N rounded down. Not dithered: GP0(E1h)'s bit 9 is clear.
+        // x + y < N. A channel is the plane through its corners' values, stepped as SwanStation's recorded
+        // VRAM shows (`GPURasterizerTests.planeValue`): about (c0 (N − x − y) + c1 x + c2 y) / N, rounded
+        // to nearest. Not dithered: GP0(E1h)'s bit 9 is clear.
         let side = triangleSide
         for y in 0..<side {
             for x in 0..<side where x + y < side {
-                func channel(_ c0: Int, _ c1: Int, _ c2: Int) -> Int { (c0 * (side - x - y) + c1 * x + c2 * y) / side }
+                func channel(_ c0: Int, _ c1: Int, _ c2: Int) -> Int {
+                    GPURasterizerTests.planeValue([(0, 0, c0), (side, 0, c1), (0, side, c2)], x, y)
+                }
                 let (c0, c1, c2) = (corners[0], corners[1], corners[2])
                 set(offsetX + x, offsetY + y, bgr15(channel(c0.red, c1.red, c2.red), channel(c0.green, c1.green, c2.green), channel(c0.blue, c1.blue, c2.blue)))
             }

@@ -7,6 +7,7 @@ import SupportMIPS
 import Testing
 
 /// The DMA controller's timing and DICR's per-block and bus-error bits (psx-spx, "DMA Channels").
+/// Its programs run with the instruction cache enabled, as the BIOS leaves it (`enablingTheInstructionCache`).
 @Suite struct DMATimingTests {
     static let dpcrGPU: UInt32 = 0x0765_4321 | 0x0000_0800
     static let dpcrSPU: UInt32 = 0x0765_4321 | 0x0008_0000
@@ -32,29 +33,30 @@ import Testing
     }
 
     @Test func aTransferStallsTheCPUForItsWords() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         try bus.store32(0x1F80_10F0, Self.dpcrOTC)
         try bus.store32(0x1F80_10E0, 0x0010_0400)
         try bus.store32(0x1F80_10E4, 0x100) // 100h words
         try timedStart(machine, chcr: 0x1F80_10E8, control: 0x1100_0002)
         // psx-spx: OTC moves 100h words in 0110h clocks. The first lw costs 3 (an I/O read), the sw
-        // its fetch, 1, and the stall 272: the second lw reads 276 cycles after the first.
-        #expect(elapsed(machine) == 3 + 1 + 0x110)
+        // its fetch, 5 — the first of a line the instruction cache fills (8d) — and the stall 272: the
+        // second lw reads 280 cycles after the first.
+        #expect(elapsed(machine) == 3 + 5 + 0x110)
         #expect(try bus.load32(0x8010_0400) == 0x0010_03FC) // and the table is cleared
     }
 
     @Test func anSPUTransferCostsItsSlowerWords() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         try bus.store32(0x1F80_10F0, Self.dpcrSPU)
         try bus.store32(0x1F80_10C0, 0x0000_1000)
         try bus.store32(0x1F80_10C4, 0x0001_0100) // one block of 100h words
         try timedStart(machine, chcr: 0x1F80_10C8, control: 0x0100_0201)
-        // psx-spx: the SPU takes 0420h clocks per 100h words.
-        #expect(elapsed(machine) == 3 + 1 + 0x420)
+        // psx-spx: the SPU takes 0420h clocks per 100h words; the sw's fetch fills its cache line (5).
+        #expect(elapsed(machine) == 3 + 5 + 0x420)
     }
 
     @Test func aLinkedListCostsItsHeadersAndWords() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         // Two packets of 7 words (GP0 NOPs), at 1000h and 2000h, the second ending the list.
         try bus.store32(0x8000_1000, 0x0700_2000)
         try bus.store32(0x8000_2000, 0x07FF_FFFF)
@@ -62,13 +64,13 @@ import Testing
         try bus.store32(0x1F80_10A0, 0x0000_1000)
         try timedStart(machine, chcr: 0x1F80_10A8, control: 0x0100_0401)
         // psx-spx: the GPU's 1 clock a word, 0110h per 100h; the two headers and 14 words are 10h
-        // words, 11h clocks.
-        #expect(elapsed(machine) == 3 + 1 + 0x11)
+        // words, 11h clocks; the sw's fetch fills its cache line (5).
+        #expect(elapsed(machine) == 3 + 5 + 0x11)
         #expect(try bus.load32(0x1F80_10A0) == 0x00FF_FFFF)
     }
 
     @Test func choppingLetsTheCPURunInItsWindows() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         for word in 0..<16 { try bus.store32(0x8000_1000 + UInt32(word) * 4, 0xAAAA_AAAA) }
         try bus.store32(0x1F80_10F0, Self.dpcrGPU)
         try bus.store32(0x1F80_10A0, 0x0000_1000)
@@ -109,7 +111,7 @@ import Testing
     }
 
     @Test func choppingStartedWithinASliceCreditsTheCPUOnlyFromItsStart() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         try bus.store32(0x1F80_10F0, Self.dpcrGPU)
         try bus.store32(0x1F80_10A0, 0x0000_1000)
         try bus.store32(0x1F80_10A4, 16)
@@ -117,8 +119,10 @@ import Testing
         let control: UInt32 = 0x1160_0100 | 0x0002_0000
         machine.load(makeEXE([
             MIPS.lui(k0, 0x1F80), MIPS.lui(t2, Int(control >> 16)), MIPS.ori(t2, t2, Int(control & 0xFFFF)),
-        ] + Array(repeating: MIPS.nop, count: 37) + [
-            MIPS.sw(t2, 0x10A8, k0), // cycle 40: the first window, 4 words in 4.25 cycles
+        ] + Array(repeating: MIPS.nop, count: 17) + [
+            // Cycle 40, five cache lines of 8 cycles in (each line's first fetch fills it, 8d): the first
+            // window, 4 words in 4.25 cycles.
+            MIPS.sw(t2, 0x10A8, k0),
         ] + halt))
         machine.runSlice()
         // The CPU has run about 100 − 40 − 4 = 56 cycles since the store: short of its 64-cycle window,
@@ -131,7 +135,7 @@ import Testing
     }
 
     @Test func aSyncMode1BlockMovedAtASlicesEndStallsTheNextSlice() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         try bus.store32(0x1F80_10F0, Self.dpcrSPU)
         try bus.store32(0x1F80_10C0, 0x0000_1000)
         try bus.store32(0x1F80_10C4, 0x0002_0100) // two blocks of 100h words
@@ -154,7 +158,7 @@ import Testing
     }
 
     @Test func aPerBlockBitInterruptsForEveryBlock() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         try bus.store32(0x1F80_10F0, Self.dpcrSPU)
         // psx-spx DICR: bit 23 the master enable, bit 20 the SPU's, and bit 4, "interrupts can occur
         // for every slice and linked-list transfer".
@@ -185,7 +189,7 @@ import Testing
     }
 
     @Test func aTransferOutsideRAMRaisesTheBusErrorFlag() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         try bus.store32(0x1F80_10F0, Self.dpcrOTC)
         try bus.store32(0x1F80_10E0, 0x0000_0008)
         try bus.store32(0x1F80_10E4, 4)
@@ -198,7 +202,7 @@ import Testing
     }
 
     @Test func aLinkedListEndsAtAnAddressPast8MBWithABusError() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         try bus.store32(0x1F80_10F0, Self.dpcrGPU)
         // psx-spx: "any address above 8MB is invalid, so it is possible to stop a transfer by toggling
         // the high bit to 1. This will trigger a DMA error, reflected into the DICR register."
@@ -219,7 +223,7 @@ import Testing
     }
 
     @Test func timer1CountsEveryHorizontalBlankOfALongStall() throws {
-        let machine = makeMachine(), bus = machine.bus
+        let machine = enablingTheInstructionCache(makeMachine()), bus = machine.bus
         machine.run(cycles: 5000)
         try bus.store32(0x1F80_1114, 0x100) // timer 1: the horizontal blank
         let start = machine.cycles

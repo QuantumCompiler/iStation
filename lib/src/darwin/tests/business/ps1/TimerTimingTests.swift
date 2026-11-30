@@ -9,14 +9,15 @@ import Testing
 /// The power-on display's blanks at system-clock cycle `cycle` since power-on, from psx-spx's "GPU
 /// Timings" and "Timers": an NTSC line is 3413 video cycles and a field 263 lines; the video clock
 /// (53.693175 MHz) against the CPU's (33.8688 MHz) is 715909:451584; the horizontal blank is outside
-/// GP1(06h)'s X1–X2 (power-on 200h–C00h), the vertical blank outside GP1(07h)'s Y1–Y2 (10h–100h).
+/// GP1(06h)'s X1–X2 (power-on 200h–C00h), the vertical blank outside the display's lines Y1 to Y2 − 1
+/// (10h–0FFh, Y2 SwanStation's, 8d): from line Y2, where its interrupt comes.
 struct PowerOnVideo {
     static let lineUnits: UInt64 = 3413 * 451_584
 
     static func dot(_ cycle: UInt64) -> Int { Int(cycle * 715_909 % lineUnits / 451_584) }
     static func line(_ cycle: UInt64) -> Int { Int(cycle * 715_909 / lineUnits % 263) }
     static func hblank(_ cycle: UInt64) -> Bool { dot(cycle) < 0x200 || dot(cycle) > 0xC00 }
-    static func vblank(_ cycle: UInt64) -> Bool { line(cycle) < 0x10 || line(cycle) > 0x100 }
+    static func vblank(_ cycle: UInt64) -> Bool { line(cycle) < 0x10 || line(cycle) >= 0x0FF }
 }
 
 /// psx-spx's counter, a system cycle at a time, under sync mode `mode` against `blank`: the value
@@ -44,18 +45,19 @@ func expectedSyncedCount(mode: Int, from start: UInt64, to end: UInt64, blank: (
 }
 
 /// The root counters' timing (psx-spx, "Timers"), counted within a slice.
+/// Its programs run with the instruction cache enabled, as the BIOS leaves it (`enablingTheInstructionCache`).
 @Suite struct TimerTimingTests {
     static let timer0: UInt32 = 0x1F80_1100, timer1: UInt32 = 0x1F80_1110, timer2: UInt32 = 0x1F80_1120
 
     /// A machine that has run `cycles` from power-on, so the blanks are under way.
     func machine(after cycles: UInt64 = 5000) -> PS1Machine<NoTracer> {
-        let machine = makeMachine()
+        let machine = enablingTheInstructionCache(makeMachine())
         machine.run(cycles: cycles)
         return machine
     }
 
     @Test func aCounterReadTwiceWithinASliceReadsItsOwnCycles() throws {
-        let machine = makeMachine()
+        let machine = enablingTheInstructionCache(makeMachine())
         try machine.bus.store32(Self.timer2 + 4, 0) // the system clock, free run
         machine.load(makeEXE([
             MIPS.lui(k0, 0x1F80),
@@ -63,38 +65,42 @@ func expectedSyncedCount(mode: Int, from start: UInt64, to end: UInt64, blank: (
             MIPS.lw(t1, 0x1120, k0),
         ] + halt))
         machine.runSlice()
-        // The mode write was at cycle 0 of the slice. lui takes cycle 0; the first lw reads at cycle 1,
-        // where psx-spx's mode write still holds 0000h (2 cycles). Its I/O access takes 3 cycles
-        // (MemoryControl.io, from the access-time log), so the second reads at cycle 4: 0, 0, 1, 2, 3.
-        #expect(machine.cpu.register(Int(t0)) == 0)
-        #expect(machine.cpu.register(Int(t1)) == 3)
+        // The mode write was at cycle 0 of the slice, and psx-spx's mode write holds 0000h for 2 cycles:
+        // 0, 0, 1, 2, 3, 4… lui's fetch fills its cache line, cycles 0–4 (8d), so the first lw reads at
+        // cycle 5: 4. Its I/O access takes 3 cycles (MemoryControl.io, from the access-time log), so the
+        // second reads at cycle 8: 7.
+        #expect(machine.cpu.register(Int(t0)) == 4)
+        #expect(machine.cpu.register(Int(t1)) == 7)
     }
 
     @Test func aWriteWithinASliceCountsFromItsOwnCycle() throws {
-        let machine = makeMachine()
+        let machine = enablingTheInstructionCache(makeMachine())
         machine.load(makeEXE([
             MIPS.lui(k0, 0x1F80),
             MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop,
-            MIPS.sw(zero, 0x1124, k0), // timer 2's mode, at cycle 10: the counter starts there
-            MIPS.lw(t0, 0x1120, k0), // cycle 11: still held
+            MIPS.sw(zero, 0x1124, k0), // timer 2's mode: the counter starts there
+            MIPS.lw(t0, 0x1120, k0), // the next cycle: still held
             MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop, MIPS.nop,
-            MIPS.lw(t1, 0x1120, k0), // cycle 11 + 3 + 9 = 23: 13 cycles on, the first held
+            MIPS.lw(t1, 0x1120, k0),
         ] + halt))
         machine.runSlice()
+        // From the first lw to the second: its 3 cycles and 9 nops, three of them the first of a cache line
+        // (4 more each, 8d): 25 cycles after the write, the first held.
         #expect(machine.cpu.register(Int(t0)) == 0)
-        #expect(machine.cpu.register(Int(t1)) == 12)
+        #expect(machine.cpu.register(Int(t1)) == 24)
     }
 
     @Test func zretHoldsZeroForTwoCyclesAfterTheTarget() throws {
-        let machine = makeMachine()
+        let machine = enablingTheInstructionCache(makeMachine())
         try machine.bus.store32(Self.timer2 + 8, 4)
         try machine.bus.store32(Self.timer2 + 4, 0x08) // reset on the target
         machine.load(makeEXE([MIPS.lui(k0, 0x1F80)] + (0..<5).map { MIPS.lw(t0 + UInt32($0), 0x1120, k0) } + halt))
         machine.runSlice()
         // psx-spx: "target 0001h and ZRET set: 0000h, 0000h, 0001h, 0000h, 0000h, 0001h". With target 4,
-        // from the mode write: 0, 0, 1, 2, 3, 4, 0, 0, 1, 2, 3, 4, 0, 0 — a period of 6. The reads come
-        // 3 cycles apart from cycle 1: cycles 1, 4, 7, 10, 13 read 0, 3, 0, 3, 0.
-        #expect((0..<5).map { machine.cpu.register(Int(t0) + $0) } == [0, 3, 0, 3, 0])
+        // from the mode write: 0, 0, 1, 2, 3, 4, 0, 0, 1, 2, 3, 4, 0, 0 — a period of 6. lui's fetch fills
+        // its cache line (cycles 0–4, 8d); the reads come 3 cycles apart from cycle 5, the fourth after
+        // a fill (4 more): cycles 5, 8, 11, 14, 21 read 4, 1, 4, 1, 2.
+        #expect((0..<5).map { machine.cpu.register(Int(t0) + $0) } == [4, 1, 4, 1, 2])
     }
 
     @Test func timer0CountsTheDotClock() throws {
@@ -235,27 +241,27 @@ func expectedSyncedCount(mode: Int, from start: UInt64, to end: UInt64, blank: (
     }
 
     @Test func aGP1WriteWithinASliceChangesTheBlanksFromItsOwnCycle() throws {
-        let machine = makeMachine()
+        let machine = enablingTheInstructionCache(makeMachine())
         // GP1(06h): X1 0, X2 FFFh: no horizontal blank anywhere on the line.
         try machine.bus.store32(0x1F80_1814, 0x06FF_F000)
         machine.load(makeEXE([
             MIPS.lui(k0, 0x1F80),
             MIPS.lui(t3, 0x0600), MIPS.ori(t3, t3, 0x0FFF), // GP1(06h): X1 FFFh, X2 0: blank throughout
             MIPS.ori(t2, zero, 1), // timer 0: system clock, sync mode 0, paused in the horizontal blank
-            MIPS.sw(t2, 0x1104, k0), // cycle 4
+            MIPS.sw(t2, 0x1104, k0), // cycle 8, after lui's line fill (5, 8d)
         ] + Array(repeating: MIPS.nop, count: 9) + [
-            MIPS.sw(t3, 0x1814, k0), // cycle 14: the blank begins
+            MIPS.sw(t3, 0x1814, k0), // cycle 30, the nops' two line fills among them: the blank begins
         ] + Array(repeating: MIPS.nop, count: 9) + [
-            MIPS.lw(t0, 0x1100, k0), // cycle 24
+            MIPS.lw(t0, 0x1100, k0),
         ] + halt))
         machine.runSlice()
-        // Counted from the mode write at cycle 4 to the GP1 write at cycle 14, the first held: 9. From
+        // Counted from the mode write at cycle 8 to the GP1 write at cycle 30, the first held: 21. From
         // there the counter is paused in the blank.
-        #expect(machine.cpu.register(Int(t0)) == 9)
+        #expect(machine.cpu.register(Int(t0)) == 21)
     }
 
     @Test func aTimerInterruptDueWithinASliceIsInIStatThere() throws {
-        let machine = makeMachine()
+        let machine = enablingTheInstructionCache(makeMachine())
         try machine.bus.store32(Self.timer2 + 8, 20)
         try machine.bus.store32(Self.timer2 + 4, 0x10) // IRQ on target 20: reached at cycle 21
         machine.load(makeEXE([MIPS.lui(k0, 0x1F80)] + Array(repeating: MIPS.nop, count: 29) + [
@@ -268,7 +274,7 @@ func expectedSyncedCount(mode: Int, from start: UInt64, to end: UInt64, blank: (
     @Test func switchingToPALPastItsLineEndEndsTheLine() throws {
         // psx-spx: a PAL line is 3406 video cycles against NTSC's 3413. Find a slice boundary (slices of
         // exactly 100 cycles, the RAM loop's) whose video cycle is 3406–3412, past PAL's line end.
-        let machine = makeMachine()
+        let machine = enablingTheInstructionCache(makeMachine())
         machine.load(makeEXE(halt))
         let boundary = try #require((1..<6000).map { UInt64($0) * 100 }.first { PowerOnVideo.dot($0) >= 3406 })
         machine.run(cycles: boundary)

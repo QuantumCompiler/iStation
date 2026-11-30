@@ -2017,3 +2017,127 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
     - A linked list stops at a next address past 8 MB other than FFFFFFh, with MADR holding it, and completes as usual.
     - A list started past 8 MB moves nothing, and raises the error unless the address is FFFFFFh.
 - **The GPU**: a GP1(08h) that shortens the line under the beam ends that line at once, and ends the field too when it was the field's last line.
+
+## Milestone AF — The boot against SwanStation
+
+**Goal.** Item 8d (2026-11-30), track 8's fourth and v0.1.0's last: the loop that uses 8b's gate. It runs the boot on the user's BIOS images and finds the first frame whose RAM or VRAM differs from SwanStation's. Each divergence is then fixed from psx-spx, or from SwanStation's recorded output where psx-spx is silent, or listed with its cause. Before it, on `11052b6499e466bb`, RAM matched SwanStation in no frame and VRAM up to frame 166.
+
+**Built** (8d, 2026-11-30, Business `ps1` and `r3000a`):
+- **The rasterizer's four differences** (`GPURasterizer.swift`). Each was fitted to SwanStation's recorded VRAM over hundreds of triangles, quads and lines built in code, and is named in the code as read from that output:
+  - **Gouraud colours and texture coordinates** step across a triangle in 12 fraction bits, from its leftmost vertex plus a half. On a tie for leftmost, the later vertex wins. A channel is clamped to 0–255.
+  - **Dithering and the blend:** a pixel is dithered and cut to 15 bits first, then blended in 5 bits.
+  - **Lines** are drawn from their left end, the second vertex when both share X. The minor axis steps in 16 fraction bits, colours in 12, and a 45° line counts as wider than tall.
+- **Fetch timing and the instruction cache** (`PS1Bus.swift`):
+  - A BIOS fetch costs the BIOS's word access, 25 cycles. An uncached RAM fetch costs 7, from psx-spx's "6 cycle access time".
+  - A 4 KB instruction cache models fetch time only. It has per-word valid bits, and a miss fills from the missed word to the line's end at a cycle a word. It always reads memory, so a stale line never runs wrong code. It works only while cache control's bit 11 (IS1) is set, as psx-spx says.
+  - It was built because the pace needed it: without it, the Swift console reached the logo 40 frames ahead of SwanStation.
+  - An isolated store writes its line's tag when cache control's TAG bit is set: the data's low nibble as the valid bits, as psx-spx gives it. Without TAG it invalidates its line. This uses a new `R3000ABus.storeToIsolatedCache`, which does nothing by default.
+- **RAM loads cost 7 cycles** (`MemoryControl.ram`), psx-spx's 6-cycle access, as SwanStation's recorded timing shows.
+- **The vertical blank at Y2** (`GPU.swift`):
+  - Its interrupt, the timers' blank signal and the frame's end now come at GP1(07h)'s Y2 (psx-spx), not at the field's end.
+  - A Y2 past the field ends the frame at the field's end with no interrupt (psx-spx).
+  - Power-on and GP1(00h) give Y2 = 0FFh, and the first field's blank comes no earlier than line 255. Both follow SwanStation's recorded RAM, the user's call over psx-spx's 100h.
+- **The frame's end** (`PS1Machine.swift`): the slice the blank falls in ends at the blank's cycle, counting an interrupt just taken. This matched SwanStation in 46 of 46 positions tested.
+- **Exceptions and interrupts** (`R3000A.swift`):
+  - An interrupt is taken one instruction after the slice that raised it.
+  - An exception costs the wait states of the fetch it throws away: 24 cycles from the BIOS, 6 from uncached RAM.
+  - CAUSE bits 28–29 hold the faulting opcode's bits 26–27 for every exception. A failed fetch reports 0.
+  - MFC0 reads CAUSE bit 10 as the interrupt line is at that moment.
+- **The CPU check** (`tools/istation-run/cpu-check.sh`) passes `--ignore-cycles`. ProjectPSX's 1-cycle RAM and 20-cycle BIOS fetches no longer match the console's timing. Registers, PC, SR, CAUSE and EPC are still compared instruction by instruction.
+- **Tests:**
+  - `BootTimingTests` in `ps1` and `r3000a`: fetch timing, the cache's fill, IS1 and isolated stores, RAM loads, exception and interrupt cost, CAUSE's CE bits, MFC0's bit 10, and an interrupt taken just before the blank.
+  - The rasterizer's tests: `aGouraudTrianglesColoursStepFromItsLeftmostVertexAsSwanStationsDo`, `aTexturedTrianglesTexcoordsStepAsItsColoursDo`, `aSemiTransparentPixelIsDitheredTo15BitsThenBlendedThere` and `aLineStepsAsSwanStationsDo`, anchored on literal pixels of the oracle's output.
+  - The blank's tests: `theVerticalBlankAndTheFrameComeAtGP1h07sY2`, Y2 past the field with no interrupt included, and `atPowerOnAndAfterGP1h00TheVerticalBlankComesAtLine255`.
+  - The DMA, timer, access-time and shell tests now count cache fills and the later interrupt, setting the BIOS's cache control (`enablingTheInstructionCache`) where they rely on the cache.
+
+**The runs** (`tools/gate/run.sh`, 1,200 frames, each of the user's 23 PS1 BIOS images by path, 524,288 bytes each, named by SHA-256 prefix). Each row gives the frames matching SwanStation out of 1,200, and the frames that match from frame 0 without a break:
+
+| SHA-256 prefix | RAM frames matching | RAM from frame 0 | VRAM frames matching | VRAM from frame 0 |
+|---|---|---|---|---|
+| `0af2be3468d30b60` | 169 | 43 | 214 | 204 |
+| `0c8359870cbac0ea` | 176 | 125 | 247 | 206 |
+| `11052b6499e466bb` | 176 | 43 | 276 | 240 |
+| `1efb0cfc5db8a875` | 176 | 43 | 214 | 204 |
+| `1faaa18fa820a022` | 168 | 43 | 214 | 204 |
+| `39dcc1a0717036c9` | 186 | 45 | 1069 | 213 |
+| `3d06d2c469313c2a` | 176 | 43 | 214 | 204 |
+| `4018749b3698b869` | 176 | 125 | 247 | 206 |
+| `42244b0c65082151` | 179 | 43 | 1034 | 212 |
+| `42e4124be7623e2e` | 181 | 43 | 247 | 206 |
+| `5c0166da24e27dea` | 184 | 43 | 1034 | 212 |
+| `5e84a94818cf5282` | 187 | 45 | 1036 | 216 |
+| `5eb3aee495937558` | 176 | 43 | 243 | 202 |
+| `6ad5521d105a6b86` | 176 | 43 | 276 | 240 |
+| `6f71ca1e716da761` | 176 | 125 | 247 | 206 |
+| `71af94d1e47a68c1` | 176 | 43 | 276 | 240 |
+| `8434528690df0d44` | 187 | 43 | 1068 | 213 |
+| `9c0421858e217805` | 169 | 27 | 247 | 206 |
+| `aca9cbfa974b9336` | 181 | 43 | 1068 | 213 |
+| `b29b4b5fcddef369` | 188 | 43 | 1068 | 213 |
+| `b3aa63cf30c81e0a` | 180 | 43 | 1069 | 213 |
+| `cfc1fc38eb442f6f` | 174 | 45 | 242 | 201 |
+| `e900504d1755f021` | 193 | 45 | 1117 | 255 |
+| **all 23** | 4110 | — | 12967 | — |
+
+**Divergences left:**
+1. **Isolated frames from frame 43 or 45** (125 on three images, 27 on `9c0421858e217805`):
+   - **Where:** the BIOS's ROM byte-copy loop at BFC02B68.
+   - **What:** at the frame's end, SwanStation has run one more instruction, a single byte at the copy's destination (0x5326C on `11052b6499e466bb`).
+   - **Evidence:** shifting the Swift console's frame end by 5 cycles clears it, but a shift of 2 breaks the 46-case boundary test. So the Swift console trails by 3–5 cycles, picked up before frame 4.
+   - **Cause:** not found. Every instruction-timing probe agrees with SwanStation: ROM, uncached and cached fetches, every load and store region, exceptions, interrupts, cache misses with loads, and the flush.
+2. **Isolated frames from about 120 to 190:** a delay-loop counter on the stack (0x1FECFC) is one iteration off at a frame's end. This is the same few-cycle lag, now with blank interrupts running.
+3. **Every frame from about 190, the SPU** (out of scope):
+   - **What:** in frames 189–191, the BIOS uploads sound through the SPU's data port: 1,808 halfword stores to 0x1F801DA8 while it polls SPUSTAT, which the stub never reports busy.
+   - **Effect:** the kernel's interrupt save area (0xE2xx) differs from frame 191 on `11052b6499e466bb`, and in every frame after.
+   - **VRAM:** its first differences, at frames 201–255, follow from this. The logo or the first texture is drawn a frame early.
+4. **Smaller findings, recorded and not changed:**
+   - Expansion 2 loads cost 1 cycle in SwanStation, against psx-spx's formula of 15 and the hardware log's 11. psx-spx is kept.
+   - Timer 2 seems to gain about 8 counts a frame in SwanStation against CPU-loop timing. This is unconfirmed.
+   - The boot's per-instruction trace against ProjectPSX differs on one 14-record stretch on every image, from record 17,408 (18,424 on `9c0421858e217805`). It comes from an `lb` from 0x1F000084 in expansion 1: the Swift console returns FFh, psx-spx's empty expansion, where ProjectPSX returns its expansion ROM. The instructions are otherwise identical over 608–625 K records.
+
+**Trade-offs.**
+- **The cache models time, not contents.** A program that relies on stale cached code would run the new code. The BIOS's flush and isolation work as before.
+- **Two costs are extrapolated, not measured,** and are said so in the code: a cached BIOS miss's per-word cost, and the thrown-away fetch charged to every exception, interrupts included, where only SYSCALL and BREAK were measured.
+- **RAM loads now cost 7 cycles, against the hardware log's 5.** `access-time`'s RAM gap against that log widens from about 5.8 cycles to about 7.8.
+- **The CPU check no longer checks cycles against ProjectPSX.** Only the unit tests hold the console's cycle accounting now.
+- **The pace fell from Milestone L's 164 M instructions a second to about 150 M on the same image.** The cache's tag check runs on every fetch, and the blank's prediction on every slice.
+
+**Verified** (8d, 2026-11-30, an M3 Max):
+- `lib/scripts/cicd.sh --test` passed: the strict build, then 1,021 tests, up from 1,003.
+- **8b's `drawn` and `flat` programs:** the gate's RAM and VRAM match SwanStation on all 60 of 60 frames. Before, `drawn` differed on 5,338 pixels.
+- **The shell:** every image reaches its shell, and a PS-EXE built in code starts and prints "OK" on each.
+- **The CPU check** agrees with ProjectPSX to the end of its trace, 37,666 of 37,666 records, cycles ignored.
+- **Instructions per second**, `istation-run`'s boot measured alone, with 1,200 frames of frame records:
+  - Milestone L's image (`5e84a94818cf5282`): 149–155 M, against 164 M, so within 10%. Over the 23 images in the final gate run: 144–158 M.
+  - The slowest image, `5eb3aee495937558`: 143–146 M. Before the review's fixes it measured 144–152 M, under the same procedure.
+  - Wall time for 1,200 frames fell from 1.68 s to 1.61 s, because each frame now runs fewer instructions.
+- **An independent review** found nothing Critical. Its four Important findings are fixed:
+  - Y2 past the field raised IRQ0.
+  - The cache ignored IS1.
+  - Y2 after a reset followed SwanStation over psx-spx; the user ruled for SwanStation's 255.
+  - The timers' blank came a line after IRQ0.
+
+  Its Minor findings are fixed too: a cached BIOS prefetch's fill, CAUSE's CE bits, the frame end after an interrupt, a misnamed isolated-store test, TAG writes, comments naming what was measured and what extrapolated, and a stale comment.
+- **Not run:** ps1-tests' suites, which need the user's BIOS through their own runner.
+
+**Decisions consumed** (8d's ticket):
+- Moved to v0.1.0's gate, the agent making the BIOS runs with the files the user names (the user's call, 2026-11-14).
+- Written as track 8's fourth item (the user's call, 2026-11-29).
+- Where psx-spx is silent, the GPU follows SwanStation's recorded behaviour (the user's call, 2026-11-29).
+- The gate runs all of the user's 512 KB PS1 BIOS images, 23 (the default, 2026-11-30).
+- The instruction cache is built only if the pace needs it (the default, 2026-11-30). It did.
+- **Made during the build** (the user's calls, 2026-11-30):
+  - Where psx-spx is explicit and SwanStation differs, psx-spx wins: the cache honours IS1.
+  - The exception is Y2 after power-on and GP1(00h), which stays at SwanStation's 0FFh. psx-spx's 100h moved every frame's end by a line, and RAM then matched in 361 of the images' frames instead of 4,110.
+
+**Rulings** (8d, 2026-11-30, the implementers', for veto, where psx-spx is silent or ambiguous):
+- **RAM loads and uncached RAM fetches cost 7 cycles:** psx-spx's 6-cycle access, matching SwanStation, over the hardware log's 5.
+- **The CPU check ignores cycles.**
+- **A Y2 past the field still ends the frame at the field's end,** with no interrupt.
+- **The frame may end one cycle past the blank,** where the fetch's own cycle passes it.
+- **Exceptions:**
+  - CAUSE's CE bits come from the opcode for every exception, which psx-spx defines only for Coprocessor Unusable. The basis is SwanStation's interrupt evidence.
+  - The exception's thrown-away fetch fills its cache line when it falls in cached memory.
+- **Isolated stores:**
+  - Without TAG, an isolated store invalidates its line, as SwanStation's recorded RAM shows.
+  - A TAG write applies whether or not IS1 is set.

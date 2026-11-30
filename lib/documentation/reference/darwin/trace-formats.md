@@ -64,7 +64,7 @@ Until v0.2.0 defines the audio's format, its checksum is compared only between s
 
 ## Divergence
 
-Two traces of the same granularity are compared record by record; the **first divergence** is the first index at which the records differ in kind or in any field, or at which one trace has ended. `TraceDiff` names the differing fields (`pc`, `word`, `cycles`, `registerChecksum`; `gpr[n]`, `hi`, `lo`, `sr`, `cause`, `epc`; `frame`, `ramChecksum`, `vramChecksum`, `audioChecksum`; `kind`; `end of trace`). A flag ignores cycle counts where two consoles' timings are known to differ: only v0.0.1's gate uses it, for the Swift console's instructions against ProjectPSX's, whose devices run three times faster; every other comparison, the CPU check included, compares cycles.
+Two traces of the same granularity are compared record by record; the **first divergence** is the first index at which the records differ in kind or in any field, or at which one trace has ended. `TraceDiff` names the differing fields (`pc`, `word`, `cycles`, `registerChecksum`; `gpr[n]`, `hi`, `lo`, `sr`, `cause`, `epc`; `frame`, `ramChecksum`, `vramChecksum`, `audioChecksum`; `kind`; `end of trace`). A flag ignores cycle counts where two consoles' timings are known to differ: v0.0.1's gate uses it, for the Swift console's instructions against ProjectPSX's, whose devices run three times faster, and since 8d the CPU check does too, ProjectPSX's 1-cycle RAM and 20-cycle BIOS fetches no longer matching the console's ([Milestone AF](../../assistant/darwin/MILESTONES.md#milestone-af--the-boot-against-swanstation)); every other comparison compares cycles.
 
 ## A checkpoint file
 

@@ -21,6 +21,13 @@ import BusinessR3000A
 /// - The scratchpad isn't in KSEG1, and holds no code.
 /// - A load costs its region's access time (`MemoryControl`), charged to the devices' clock;
 ///   ProjectPSX charges loads nothing and runs its devices three times faster to compensate.
+/// - A fetch costs its region's time, and through KUSEG and KSEG0, while cache control's IS1 enables
+///   the instruction cache (`cachedBelow`), the cache's: iStation's own tags (`cachedFetch`), from
+///   psx-spx's cache and RAM timing and, where psx-spx is silent, SwanStation's recorded RAM (8d,
+///   2026-11-30). ProjectPSX takes 1 cycle from RAM and 20 from the
+///   BIOS, and has no cache. An isolated store writes a tag or invalidates its line
+///   (`storeToIsolatedCache`); an exception's thrown-away fetch costs its wait states
+///   (`prefetchWaitCycles`).
 /// - A fetch outside RAM and the BIOS reads that region; ProjectPSX reads the BIOS for any of them.
 /// - The slice's cycles so far live here (`sliceCycles`): a read or write of a timer brings the GPU
 ///   and the timers up to its own cycle, and a DMA transfer adds its stall as the store that starts
@@ -33,6 +40,13 @@ public final class PS1Bus: R3000ABus {
     @usableFromInline let ram: UnsafeMutableRawPointer
     @usableFromInline let bios: UnsafeMutableRawPointer
     let scratchpad: UnsafeMutableRawPointer
+    /// The instruction cache's 256 lines' tags, each its address's bits 12–31 above four valid bits,
+    /// one a word: what decides a fetch's time (`cachedFetch`).
+    @usableFromInline let instructionCacheTags: UnsafeMutablePointer<UInt32>
+    /// Fetches from addresses below this go through the instruction cache: KUSEG and KSEG0 (below
+    /// 0xA0000000) while cache control's bit 11, IS1, is set — psx-spx: "Enable instruction cache" —
+    /// and none while it is clear, as at power-on. One compare on the hot path, as a constant's was.
+    @exclusivity(unchecked) @usableFromInline var cachedBelow: UInt32 = 0
 
     public let interrupts = InterruptController()
     public let timers = Timers()
@@ -73,6 +87,8 @@ public final class PS1Bus: R3000ABus {
         bios = rom
         scratchpad = .allocate(byteCount: 0x400, alignment: 4)
         scratchpad.initializeMemory(as: UInt8.self, repeating: 0, count: 0x400)
+        instructionCacheTags = .allocate(capacity: 256)
+        instructionCacheTags.initialize(repeating: 0, count: 256)
         dma = DMA(ram: ram, gpu: gpu, spu: spu)
         mapRAM()
         _ = timers.sync(gpu.videoSync) // the blanks at power-on: no edge
@@ -82,6 +98,7 @@ public final class PS1Bus: R3000ABus {
         ram.deallocate()
         bios.deallocate()
         scratchpad.deallocate()
+        instructionCacheTags.deallocate()
     }
 
     /// The physical address: KSEG0 and KSEG1 fold onto the first 512 MB; KUSEG and KSEG2 pass through.
@@ -94,8 +111,8 @@ public final class PS1Bus: R3000ABus {
         }
     }
 
-    /// `MemoryControl.ram`'s 5 cycles, less the load's own: a literal, so the hot path reads no global.
-    @inlinable static var ramStall: Int { 4 }
+    /// `MemoryControl.ram`'s 7 cycles, less the load's own: a literal, so the hot path reads no global.
+    @inlinable static var ramStall: Int { 6 }
 
     /// Re-derives RAM's banks from RAM_SIZE.
     func mapRAM() {
@@ -110,16 +127,83 @@ public final class PS1Bus: R3000ABus {
 
     // MARK: - R3000ABus
 
-    /// A fetch from RAM takes 1 cycle and from the BIOS 20, ProjectPSX's timings, so the two traces'
-    /// cycle counts stay comparable.
+    /// A fetch's cycles. Through KUSEG and KSEG0 it goes through the instruction cache (`cachedFetch`)
+    /// while IS1 enables it (`cachedBelow`); through KSEG1, or with IS1 clear, it is uncached: RAM's 6-cycle access and the fetch's own (psx-spx, "CPU
+    /// Specifications": main RAM has a 6-cycle access time), and the BIOS's word access time, from its
+    /// delay register (`MemoryControl`). ProjectPSX takes 1 cycle from RAM and 20 from the BIOS.
+    ///
+    /// Which of these costs have evidence: uncached RAM and BIOS fetches, and a cached RAM line's fill at
+    /// 1 cycle a word, are SwanStation's recorded RAM's (8d, 2026-11-30). A cached BIOS line's fill at
+    /// the BIOS's word access time a word is extrapolated from those — no recording covers a fetch
+    /// through KSEG0's view of the BIOS, which the BIOS itself never makes.
     @inlinable
     public func fetch(_ address: UInt32) throws(BusError) -> Fetch {
         let physical = Self.physical(address)
-        if physical < ramWindow { return Fetch(word: ramWord(physical), cycles: 1) }
+        let cached = address < cachedBelow
+        if physical < ramWindow {
+            return Fetch(word: ramWord(physical), cycles: cached ? cachedFetch(physical, fill: 1) : 1 + Self.ramAccess)
+        }
         if physical &- 0x1FC0_0000 < UInt32(Self.biosSize) {
-            return Fetch(word: UInt32(littleEndian: bios.load(fromByteOffset: Int(physical & 0x7_FFFC), as: UInt32.self)), cycles: 20)
+            let word = UInt32(littleEndian: bios.load(fromByteOffset: Int(physical & 0x7_FFFC), as: UInt32.self))
+            let access = memoryControl.bios.word
+            return Fetch(word: word, cycles: cached ? cachedFetch(physical, fill: access) : access)
         }
         return try slowFetch(address, physical)
+    }
+
+    /// The cycles a fetch from `address` would take now, the cache left as it is: for the run loop's
+    /// last instruction before the vertical blank. A region past RAM and the BIOS counts 1.
+    @inlinable
+    func fetchCycles(_ address: UInt32) -> Int {
+        let physical = Self.physical(address)
+        let isRAM = physical < ramWindow, isBIOS = physical &- 0x1FC0_0000 < UInt32(Self.biosSize)
+        guard isRAM || isBIOS else { return 1 }
+        let fill = isRAM ? 1 : memoryControl.bios.word
+        guard address < cachedBelow else { return isRAM ? 1 + Self.ramAccess : fill }
+        let entry = instructionCacheTags[Int((physical >> 4) & 0xFF)], word = (physical >> 2) & 3
+        if entry >> 4 == physical >> 12 && entry & (1 << word) != 0 { return 1 }
+        return 1 + Int(4 - word) * fill
+    }
+
+    /// `fetchCycles`'s wait states: an exception's wasted fetch (`R3000A.raise`). A cached prefetch,
+    /// from RAM or the BIOS, fills its line as a fetch would, so the fetch after the handler finds it
+    /// there. Evidenced for SYSCALL and BREAK only (`R3000A.raise`).
+    @inlinable
+    public func prefetchWaitCycles(_ address: UInt32) -> Int {
+        let physical = Self.physical(address)
+        guard address < cachedBelow else { return fetchCycles(address) &- 1 }
+        if physical < ramWindow { return cachedFetch(physical, fill: 1) &- 1 }
+        if physical &- 0x1FC0_0000 < UInt32(Self.biosSize) { return cachedFetch(physical, fill: memoryControl.bios.word) &- 1 }
+        return 0
+    }
+
+    /// RAM's access time, psx-spx's 6 cycles, beside the fetch's own.
+    @inlinable static var ramAccess: Int { 6 }
+
+    /// A store of `value` with the cache isolated. With cache control's TAG (bit 2) set it writes its
+    /// line's tag — psx-spx, "BIU/Cache Configuration Register": "tag = (data AND 0Fh) OR (offset AND
+    /// FFFFF000h)", the data's low 4 bits the words' valid bits — so the BIOS's flush, which writes 0 at
+    /// each line's base, invalidates every line. Without TAG it goes to the line's code words (psx-spx);
+    /// psx-spx doesn't say what that does to the tag, and SwanStation's recorded RAM shows the line
+    /// missing after one, wherever in the line it lands (8d, 2026-11-30), so it invalidates the line.
+    public func storeToIsolatedCache(_ address: UInt32, _ value: UInt32) {
+        let physical = Self.physical(address)
+        let line = Int((physical >> 4) & 0xFF)
+        instructionCacheTags[line] = memoryControl.cacheControl & 0x4 != 0 ? (physical >> 12) << 4 | value & 0xF : 0
+    }
+
+    /// A cached fetch's cycles, by the instruction cache's tags alone: 1 on a hit; on a miss, the line
+    /// filled from the missed word to its end, each word `fill` cycles, then the fetch's own cycle.
+    /// The words themselves are always read from memory.
+    @inlinable
+    func cachedFetch(_ physical: UInt32, fill: Int) -> Int {
+        let line = Int((physical >> 4) & 0xFF), word = (physical >> 2) & 3
+        let tag = physical >> 12
+        let entry = instructionCacheTags[line]
+        if entry >> 4 == tag && entry & (1 << word) != 0 { return 1 }
+        let valid = (entry >> 4 == tag ? entry & 0xF : 0) | (0xF << word & 0xF)
+        instructionCacheTags[line] = tag << 4 | valid
+        return 1 + Int(4 - word) * fill
     }
 
     @inlinable
@@ -210,12 +294,16 @@ public final class PS1Bus: R3000ABus {
         if dma.tick(sliceCycles) { interrupts.request(.dma) }
         videoCycles = 0
         sliceCycles = dma.takeStall()
-        // The vertical blank's interrupt comes at the end of the slice its field ended in, where the
+        // The vertical blank's interrupt comes at the end of the slice its frame ended in, where the
         // console counts the frame and takes its snapshot: a guest that saw it mid-slice, through a
-        // catch-up, would draw its next frame into this one's picture (GPU.tick's note).
+        // catch-up, would draw its next frame into this one's picture. A frame that ended at the field's
+        // end, Y2 past it, raises none (`GPU.tick`).
         guard fieldEnded else { return false }
         fieldEnded = false
-        interrupts.request(.vblank)
+        if gpu.verticalBlankInterruptDue {
+            gpu.verticalBlankInterruptDue = false
+            interrupts.request(.vblank)
+        }
         return true
     }
 
@@ -417,6 +505,7 @@ public final class PS1Bus: R3000ABus {
             break // the BIOS is ROM
         case 0xFFFE_0130:
             memoryControl.setCacheControl(value)
+            cachedBelow = memoryControl.cacheControl & 0x800 != 0 ? 0xA000_0000 : 0
         case 0xFFFE_0000..<0xFFFE_0020, 0xFFFE_0100..<0xFFFE_0140:
             break // psx-spx's garbage: a store has no effect
         default:

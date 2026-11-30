@@ -67,7 +67,16 @@ func pendingVBlankShellBIOS(padding: Int) -> [UInt8] {
 struct ShellRetirements: R3000ATracer {
     static var isEnabled: Bool { true }
     var count = 0
-    mutating func retired(_ instruction: RetiredInstruction) { if instruction.pc == shellAddress { count += 1 } }
+    /// The interrupt was taken with EPC at `interruptedAt`, BD clear: the vector's first instruction
+    /// retired so.
+    var interruptedAt: UInt32 = shellAddress
+    var wasInterruptedThere = false
+    mutating func retired(_ instruction: RetiredInstruction) {
+        if instruction.pc == shellAddress { count += 1 }
+        if instruction.pc == 0x8000_0080, instruction.epc == interruptedAt, instruction.cause & 0x8000_007C == 0 {
+            wasInterruptedThere = true
+        }
+    }
 }
 
 /// The EXE the boot tests give: it prints "OK" and stops.
@@ -225,9 +234,10 @@ let okEXE = makeEXE(printing("OK") + halt)
     }
 
     @Test func aShellInterruptedAtASlicesEndStartsTheEXEOnceTheHandlerReturns() throws {
-        // A slice's last step can leave the PC at the shell, for the next slice to watch, and the
-        // interrupt check between them moves it to 0x80000080, EPC the shell's address. The EXE starts
-        // when the handler returns there — never inside the exception — and the shell never runs.
+        // The interrupt a slice raises is taken after the next slice's first instruction (8d), which can
+        // leave the PC at the shell, watched there, before the interrupt moves it to 0x80000080, EPC the
+        // shell's address. The EXE starts when the handler returns there — never inside the exception —
+        // and the shell never runs.
         var interrupted: [Int] = [], neverStarted: [Int] = [], shellRan: [Int] = [], reachedUnrun: [Int] = []
         for padding in Self.paddings {
             let bios = pendingVBlankShellBIOS(padding: padding)
@@ -237,11 +247,8 @@ let okEXE = makeEXE(printing("OK") + halt)
             while booting.bootIsPending, slices < 20_000 {
                 booting.runSlice()
                 slices += 1
-                let cpu = booting.cpu
-                if cpu.pc == 0x8000_0080, cpu.cop0Register(COP0Register.epc) == shellAddress, !booting.reachedShell {
-                    interrupted.append(padding)
-                }
             }
+            if booting.cpu.tracer.wasInterruptedThere { interrupted.append(padding) }
             booting.run(cycles: 1_000)
             // The handler ran once, wherever the interrupt was taken, and the EXE started.
             if booting.bootIsPending || booting.ttySinceEXE != "OK" || booting.cpu.register(Int(s1)) != 1 { neverStarted.append(padding) }
@@ -261,13 +268,15 @@ let okEXE = makeEXE(printing("OK") + halt)
         #expect(reachedUnrun.isEmpty, "reachedShell and the shell's instruction disagreed with these paddings: \(reachedUnrun)")
     }
 
-    @Test func putcharInterruptedAtASlicesEndIsHeardOnce() {
-        // A slice's last step can leave the PC at 0xB0, for the next slice to watch, and the interrupt
-        // check between them moves it to 0x80000080, EPC 0xB0 with BD clear: the call is heard once,
-        // when the handler returns there, not at the slice's end and again after it.
+    @Test func putcharInterruptedAtASlicesEndIsHeardOnce() throws {
+        // The interrupt a slice raises is taken after the next slice's first instruction (8d), which can
+        // leave the PC at 0xB0, watched there, before the interrupt moves it to 0x80000080, EPC 0xB0 with
+        // BD clear: the call is heard once, when the handler returns there, not before and again after.
         var interrupted: [Int] = [], heard: [Int: String] = [:]
         for padding in Self.paddings {
-            let machine = makeMachine(capturesBIOSPutchar: true)
+            var tracer = ShellRetirements()
+            tracer.interruptedAt = 0xB0
+            let machine = try PS1Machine(bios: makeBIOS(), tracer: tracer, capturesBIOSPutchar: true)
             machine.bus.copyToRAM(bytes(vblankHandler), at: 0x8000_0080)
             // A stand-in for the B-function table that isn't itself a branch: a branch at 0xB0 taken in
             // its delay slot returns to it, and the call is heard twice, as it would run twice.
@@ -279,13 +288,8 @@ let okEXE = makeEXE(printing("OK") + halt)
                 MIPS.ori(t0, zero, 0x401), MIPS.mtc0(t0, UInt32(COP0Register.sr)), // IM2, IEc: taken at this slice's end
                 MIPS.ori(a0, zero, Int(UInt8(ascii: "A"))), MIPS.ori(t2, zero, 0xB0), MIPS.jalr(ra, t2), MIPS.ori(t1, zero, 0x3D),
             ] + halt))
-            for _ in 0..<10 {
-                machine.runSlice()
-                let cpu = machine.cpu
-                if cpu.pc == 0x8000_0080, cpu.cop0Register(COP0Register.epc) == 0xB0, cpu.cop0Register(COP0Register.cause) >> 31 == 0 {
-                    interrupted.append(padding)
-                }
-            }
+            for _ in 0..<10 { machine.runSlice() }
+            if machine.cpu.tracer.wasInterruptedThere { interrupted.append(padding) }
             if machine.tty != "A" || machine.cpu.register(Int(s1)) != 1 { heard[padding] = machine.tty }
         }
         #expect(!interrupted.isEmpty, "no padding had the interrupt taken with the PC at the putchar call")

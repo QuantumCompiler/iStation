@@ -182,14 +182,14 @@ import Testing
 
     @Test func aGouraudTriangleInterpolatesItsCornersColours() throws {
         try drawingArea()
-        // GP0(30h): red at (0, 0), green at (30, 0), blue at (0, 30). Each corner's weight at a pixel is
-        // its opposite edge's function: (30, 0)'s is 30x, (0, 30)'s 30y and (0, 0)'s 900 − 30x − 30y, out of
-        // 900, twice the triangle's area; a channel is Σ colour × weight / 900, rounded down.
+        // GP0(30h): red at (0, 0), green at (30, 0), blue at (0, 30). Each channel is the plane through
+        // its corners, stepped as `planeValue` steps it: about Σ colour × weight / 900, rounded to nearest,
+        // where each corner's weight is its opposite edge's function (30x, 30y, 900 − 30x − 30y).
         try gp0(0x3000_0000 | Self.rgb(0xF8, 0, 0), Self.xy(0, 0), Self.rgb(0, 0xF8, 0), Self.xy(30, 0), Self.rgb(0, 0, 0xF8), Self.xy(0, 30))
         #expect(pixel(0, 0) == Self.bgr15(0xF8, 0, 0)) // a corner: its own colour
-        #expect(pixel(10, 10) == Self.bgr15(82, 82, 82)) // the centre: 248 × 300 / 900 each
-        #expect(pixel(29, 0) == Self.bgr15(8, 239, 0)) // 248 × 30 / 900 and 248 × 870 / 900
-        #expect(pixel(0, 29) == Self.bgr15(8, 0, 239))
+        #expect(pixel(10, 10) == Self.bgr15(83, 83, 83)) // the centre: 248 × 300 / 900 each, 82.7
+        #expect(pixel(29, 0) == Self.bgr15(8, 240, 0)) // 248 × 30 / 900 and 248 × 870 / 900, 239.7
+        #expect(pixel(0, 29) == Self.bgr15(8, 0, 240))
         #expect(pixel(15, 0) == Self.bgr15(124, 124, 0)) // halfway along the top: 248 × 450 / 900
         #expect(pixel(30, 0) == 0) // the right corner is on the bottom-right edge
     }
@@ -313,8 +313,12 @@ import Testing
                     // psx-spx's modulation, texel × colour / 128 a channel, saturated at FFh.
                     let texel = expectedTexel(x, y)
                     let texels = [Int(texel & 0x1F) << 3, Int((texel >> 5) & 0x1F) << 3, Int((texel >> 10) & 0x1F) << 3]
+                    // Each half's colour is its plane's (`planeValue`): vertices 1–3 for u + v < 30, 2–4 after.
+                    let corners = [(0, 0), (30, 0), (0, 30), (30, 30)]
+                    let half = x + y < 30 ? [0, 1, 2] : [1, 2, 3]
                     let channels = (0..<3).map { channel in
-                        min(texels[channel] * Self.quadValue(colors.map { $0[channel] }, x, y) / 128, 255)
+                        let color = Self.planeValue(half.map { (corners[$0].0, corners[$0].1, colors[$0][channel]) }, x, y)
+                        return min(texels[channel] * color / 128, 255)
                     }
                     shaded = Self.bgr15(channels[0], channels[1], channels[2])
                 }
@@ -731,6 +735,177 @@ import Testing
         try gp0(0x7C00_0000, Self.xy(1023, 1023), Self.uv(255, 255, 0xFFFF))
         try gp0(0x6000_0000, Self.xy(-1, -1), 0xFFFF_FFFF)
         try gp0(0x5000_0000, Self.xy(1023, 1023), 0xFF_FFFF, Self.xy(-1024, -1024))
+    }
+
+    // MARK: - SwanStation's recorded rules (8d)
+
+    /// A triangle's value at (`x`, `y`) — a colour channel or a texcoord — as iStation reads it from
+    /// SwanStation's recorded VRAM (8d, 2026-11-30; psx-spx gives no rounding rule): the value's steps
+    /// across X and down Y, each the plane's slope in 12 fraction bits, rounded toward zero; then the
+    /// value at the pixel stepped from the vertex with the least X — the later in the command's order where
+    /// two share it — from that vertex's value plus a half, rounded down.
+    static func planeValue(_ vertices: [(x: Int, y: Int, value: Int)], _ x: Int, _ y: Int) -> Int {
+        let (a, b, c) = (vertices[0], vertices[1], vertices[2])
+        let area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+        let stepX = (((b.value - a.value) * (c.y - a.y) - (c.value - a.value) * (b.y - a.y)) << 12) / area
+        let stepY = (((c.value - a.value) * (b.x - a.x) - (b.value - a.value) * (c.x - a.x)) << 12) / area
+        var base = vertices[0]
+        for vertex in vertices.dropFirst() where vertex.x <= base.x { base = vertex }
+        return (base.value << 12 + 1 << 11 + stepX * (x - base.x) + stepY * (y - base.y)) >> 12
+    }
+
+    @Test func aGouraudTrianglesColoursStepFromItsLeftmostVertexAsSwanStationsDo() throws {
+        try drawingArea()
+        // 8b's `drawn` program's first triangle, undithered: red at (10, 10), green at (150, 20) and blue
+        // at (40, 120).
+        let corners = [(x: 10, y: 10, color: [0xFF, 0, 0]), (x: 150, y: 20, color: [0, 0xFF, 0]), (x: 40, y: 120, color: [0, 0, 0xFF])]
+        try gp0(0x3000_0000 | Self.rgb(0xFF, 0, 0), Self.xy(10, 10), Self.rgb(0, 0xFF, 0), Self.xy(150, 20), Self.rgb(0, 0, 0xFF), Self.xy(40, 120))
+        // Two vertices sharing the least X, (200, 66) and (200, 13): the later, (200, 13), is the base.
+        let tied = [(x: 200, y: 66, color: [184, 141, 88]), (x: 200, y: 13, color: [134, 109, 13]), (x: 234, y: 34, color: [99, 84, 158])]
+        try gp0(0x3000_0000 | Self.rgb(184, 141, 88), Self.xy(200, 66), Self.rgb(134, 109, 13), Self.xy(200, 13), Self.rgb(99, 84, 158), Self.xy(234, 34))
+        // Pixels SwanStation drew, read from its VRAM (2026-11-30): where 8a's barycentric weights,
+        // rounded down, gave one step less in a channel, and where the base vertex's tie decides.
+        #expect(pixel(19, 14) == 0x043D)
+        #expect(pixel(23, 15) == 0x045C)
+        #expect(pixel(205, 40) == 0x21F2)
+        #expect(pixel(220, 35) == 0x398F)
+        // And every pixel well inside each triangle by the rule.
+        for (triangle, box) in [(corners, (10...150, 10...120)), (tied, (200...234, 13...66))] {
+            for y in box.1 {
+                for x in box.0 {
+                    let inside = (0..<3).allSatisfy { index in
+                        let (a, b) = (triangle[index], triangle[(index + 1) % 3])
+                        let c = triangle[(index + 2) % 3]
+                        let edge = (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)
+                        let side = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x)
+                        return edge * side > 0
+                    }
+                    guard inside else { continue }
+                    let channels = (0..<3).map { channel in
+                        min(max(Self.planeValue(triangle.map { ($0.x, $0.y, $0.color[channel]) }, x, y), 0), 255)
+                    }
+                    #expect(pixel(x, y) == Self.bgr15(channels[0], channels[1], channels[2]), "(\(x), \(y))")
+                }
+            }
+        }
+    }
+
+    /// A 64 × 64 15-bit texture whose texel names its texcoord: U in red and green's bit 0, V in green's
+    /// bits 1–4 and blue's bits 0–1, and blue's bit 4 set so none is 0000h.
+    static func texcoordTexel(_ u: Int, _ v: Int) -> UInt16 {
+        UInt16((u & 31) | ((u >> 5) | (v & 15) << 1) << 5 | ((v >> 4) | 16) << 10)
+    }
+
+    @Test func aTexturedTrianglesTexcoordsStepAsItsColoursDo() throws {
+        try drawingArea()
+        let texture = (0..<64).flatMap { v in (0..<64).map { u in Self.texcoordTexel(u, v) } }
+        try upload(x: 512, y: 0, width: 64, height: 64, texture)
+        let page: UInt32 = 8 | 2 << 7
+        // GP0(25h), raw: (10, 140) at (3, 5), (90, 150) at (60, 9), (30, 230) at (17, 58).
+        let corners = [(x: 10, y: 140, u: 3, v: 5), (x: 90, y: 150, u: 60, v: 9), (x: 30, y: 230, u: 17, v: 58)]
+        try gp0(0x2580_8080, Self.xy(10, 140), Self.uv(3, 5), Self.xy(90, 150), Self.uv(60, 9, page), Self.xy(30, 230), Self.uv(17, 58))
+        // SwanStation's texels (2026-11-30), where 8a's rounding chose another.
+        #expect(pixel(20, 150) == 0x42CA)
+        #expect(pixel(60, 155) == 0x4367)
+        #expect(pixel(25, 180) == 0x470E)
+        for (x, y) in [(20, 150), (40, 160), (60, 155), (30, 200), (25, 180), (15, 145), (50, 170)] {
+            let u = Self.planeValue(corners.map { ($0.x, $0.y, $0.u) }, x, y)
+            let v = Self.planeValue(corners.map { ($0.x, $0.y, $0.v) }, x, y)
+            #expect(pixel(x, y) == Self.texcoordTexel(u, v), "(\(x), \(y))")
+        }
+    }
+
+    @Test func aSemiTransparentPixelIsDitheredTo15BitsThenBlendedThere() throws {
+        try drawingArea()
+        // B − F, undithered: over 80h (16), a front of 45h 87h C3h is 8, 16 and 24 in 5 bits, so 8, 0 and
+        // 0. Blended over 8 bits and then cut, red would be 80h − 45h = 3Bh, 7.
+        try gp0(0xE100_0000 | 2 << 5)
+        try fill(x: 320, y: 0, width: 32, height: 16, Self.rgb(0x80, 0x80, 0x80))
+        try gp0(0x6200_0000 | Self.rgb(0x45, 0x87, 0xC3), Self.xy(320, 0), 8 << 16 | 8)
+        #expect(row(x: 320, y: 0, width: 4) == [0x0008, 0x0008, 0x0008, 0x0008])
+        // B/2 + F/2, dithered: over 10h 30h 50h, a shaded quad of 41h 86h C5h is dithered to 5 bits first,
+        // then blended (SwanStation's pixels, 2026-11-30).
+        try gp0(0xE100_0000 | 1 << 9)
+        try fill(x: 320, y: 16, width: 32, height: 16, Self.rgb(0x10, 0x30, 0x50))
+        let color = Self.rgb(0x41, 0x86, 0xC5)
+        try gp0(0x3A00_0000 | color, Self.xy(320, 16), color, Self.xy(328, 16), color, Self.xy(320, 24), color, Self.xy(328, 24))
+        #expect(row(x: 320, y: 16, width: 4) == [0x4564, 0x4565, 0x4564, 0x4565])
+        #expect(row(x: 320, y: 17, width: 4) == [0x4565, 0x4564, 0x4565, 0x4565])
+        #expect(row(x: 320, y: 18, width: 4) == [0x4564, 0x4565, 0x4564, 0x4565])
+        #expect(row(x: 320, y: 19, width: 4) == [0x4565, 0x4565, 0x4565, 0x4564])
+    }
+
+    /// A line's pixels as iStation reads them from SwanStation's recorded VRAM (8d, 2026-11-30; psx-spx
+    /// gives no line algorithm): drawn from its left end — its second vertex where both share X — the minor
+    /// coordinate in 16 fraction bits. Across a line wider than tall (or as wide), Y steps by its slope
+    /// rounded away from zero, from a half (less one going up), so a tie rounds away from the start; down
+    /// a taller one, X steps by its slope rounded down, from a half less one, so a tie rounds left. Each
+    /// colour channel steps in 12 fraction bits from the start's, its step rounded toward zero, from a half.
+    static func linePixels(
+        from start: (x: Int, y: Int, color: [Int]), to end: (x: Int, y: Int, color: [Int])
+    ) -> [(x: Int, y: Int, color: [Int])] {
+        var (a, b) = (start, end)
+        let length = max(abs(b.x - a.x), abs(b.y - a.y))
+        if length == 0 { return [a] }
+        if b.x <= a.x { swap(&a, &b) }
+        let wide = b.x - a.x >= abs(b.y - a.y)
+        func awayDivision(_ value: Int) -> Int { value >= 0 ? (value + length - 1) / length : -((-value + length - 1) / length) }
+        let minorStep = wide ? awayDivision((b.y - a.y) << 16) : ((b.x - a.x) << 16) / length
+        var minor = wide ? a.y << 16 + 1 << 15 - (b.y < a.y ? 1 : 0) : a.x << 16 + 1 << 15 - 1
+        let colorSteps = (0..<3).map { ((b.color[$0] - a.color[$0]) << 12) / length }
+        var colors = (0..<3).map { a.color[$0] << 12 + 1 << 11 }
+        var pixels: [(x: Int, y: Int, color: [Int])] = []
+        for step in 0...length {
+            let color = colors.map { min(max($0 >> 12, 0), 255) }
+            pixels.append(wide ? (a.x + step, minor >> 16, color) : (minor >> 16, a.y + (b.y > a.y ? step : -step), color))
+            minor += minorStep
+            for channel in 0..<3 { colors[channel] += colorSteps[channel] }
+        }
+        return pixels
+    }
+
+    @Test func aLineStepsAsSwanStationsDo() throws {
+        try drawingArea()
+        // Four flat lines where 8a's Bresenham steps the minor axis at another pixel.
+        try gp0(0x4000_0000 | Self.white, Self.xy(185, 187), Self.xy(211, 200)) // wide, a tie rounded down
+        try gp0(0x4000_0000 | Self.white, Self.xy(34, 47), Self.xy(69, 5)) // tall, a tie rounded left
+        try gp0(0x4000_0000 | Self.white, Self.xy(269, 136), Self.xy(245, 149)) // wide, from (245, 149)
+        try gp0(0x4000_0000 | Self.white, Self.xy(257, 99), Self.xy(273, 94)) // wide, going up
+        // SwanStation's pixels (2026-11-30).
+        #expect(pixel(186, 188) == Self.white15)
+        #expect(pixel(186, 187) == 0)
+        #expect(pixel(36, 44) == Self.white15)
+        #expect(pixel(37, 44) == 0)
+        #expect(pixel(257, 142) == Self.white15)
+        #expect(pixel(257, 143) == 0)
+        #expect(pixel(265, 96) == Self.white15)
+        #expect(pixel(265, 97) == 0)
+        for (start, end) in [((185, 187), (211, 200)), ((34, 47), (69, 5)), ((269, 136), (245, 149)), ((257, 99), (273, 94))] {
+            let pixels = Self.linePixels(from: (start.0, start.1, [255, 255, 255]), to: (end.0, end.1, [255, 255, 255]))
+            for pixel in pixels { #expect(self.pixel(pixel.x, pixel.y) == Self.white15, "(\(pixel.x), \(pixel.y))") }
+        }
+        // Shaded lines: one tall, drawn from its second vertex, its left; and one straight down, drawn up
+        // from its second vertex, which shares its X (SwanStation's pixels, 2026-11-30).
+        let lines = [
+            ((x: 19, y: 74 + 100, color: [60, 253, 230]), (x: 10, y: 34 + 100, color: [241, 194, 107])),
+            ((x: 14, y: 205, color: [0, 255, 37]), (x: 14, y: 215, color: [255, 0, 250])),
+        ]
+        for (first, second) in lines {
+            try gp0(
+                0x5000_0000 | Self.rgb(first.color[0], first.color[1], first.color[2]), Self.xy(first.x, first.y),
+                Self.rgb(second.color[0], second.color[1], second.color[2]), Self.xy(second.x, second.y)
+            )
+        }
+        #expect(pixel(10, 136) == 0x3B1D)
+        #expect(pixel(11, 138) == 0x3B3B)
+        #expect(pixel(13, 146) == 0x4B57)
+        #expect(pixel(16, 159) == 0x5F90)
+        #expect(pixel(14, 210) == 0x4A10)
+        for (first, second) in lines {
+            for line in Self.linePixels(from: first, to: second) {
+                #expect(pixel(line.x, line.y) == Self.bgr15(line.color[0], line.color[1], line.color[2]), "(\(line.x), \(line.y))")
+            }
+        }
     }
 
     @Test func rectanglesCome1And8And16SquareOrOfAVariableSize() throws {
