@@ -92,8 +92,8 @@ actor FakeSession: ConsoleSessionControls {
 }
 
 /// How long a wait lasts before it gives up, so a regression fails instead of hanging. Generous, because
-/// a passing wait returns the moment its condition holds, and a cold CI runner can stall the whole test
-/// process for seconds before any wait looks at its clock (v0.1.0's first CI run, 2026-12-10).
+/// a passing wait returns the moment its condition holds, and a shared CI runner of three cores is far
+/// slower than a developer's Mac.
 private let waitBound: Duration = .seconds(30)
 
 /// Waits on the main actor until `condition` holds, for up to thirty seconds: the player hears its
