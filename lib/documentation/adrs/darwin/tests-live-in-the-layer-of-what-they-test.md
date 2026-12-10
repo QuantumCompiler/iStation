@@ -1,6 +1,6 @@
 # ADR 0019 — Tests live in the layer of what they test, and never touch the real home folder
 
-**Status:** Accepted · **Date:** 2026-11-14 · Supersedes [ADR 0004](tests-mirror-architecture.md)
+**Status:** Superseded by [ADR 0025](tests-live-in-their-layer-and-the-apps-reach-only-their-own-folders.md) (2026-11-28): §6 widened, the apps' targets reaching the user's folders through the file picker and their own data folders, the unsandboxed macOS personal build's own Application Support folder, `local.istation.macos.personal`, among them (the user's call, 2026-11-22, in 5f); the rule otherwise carries · **Date:** 2026-11-14 · Supersedes [ADR 0004](tests-mirror-architecture.md)
 
 ## Context
 

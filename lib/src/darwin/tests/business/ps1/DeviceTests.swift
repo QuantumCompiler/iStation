@@ -51,12 +51,14 @@ import Testing
         try machine.bus.store32(0x1F80_1124, 0) // timer 2's mode: system clock; resets the counter
         var start = machine.cycles
         machine.run(cycles: 1000)
-        #expect(UInt64(try machine.bus.load16(0x1F80_1120)) == machine.cycles - start)
+        // psx-spx: after a mode write the counter holds 0000h for 2 cycles, so the first counts nothing.
+        // Read without a load, whose wait states would land on the next slice, before the next write.
+        #expect(UInt64(machine.bus.timers.timers[2].counter) == machine.cycles - start - 1)
 
         try machine.bus.store32(0x1F80_1124, 0x200) // system clock / 8
         start = machine.cycles
         machine.run(cycles: 4000)
-        #expect(UInt64(try machine.bus.load16(0x1F80_1120)) == (machine.cycles - start) / 8)
+        #expect(UInt64(try machine.bus.load16(0x1F80_1120)) == (machine.cycles - start - 1) / 8)
     }
 
     @Test func reachingTheTargetResetsTheCounterAndRequestsTheInterrupt() throws {
@@ -131,15 +133,70 @@ import Testing
 @Suite struct GPUTests {
     @Test func anNTSCFrameIs263LinesOf3413VideoCycles() {
         let machine = makeMachine()
-        for _ in 0..<10 { machine.runFrame() }
-        // CPU cycles: psx-spx's NTSC video clock, 53.693175 MHz, against the CPU's 33.8688 MHz.
-        let expected = 10 * 263 * 3413 * 33_868_800 / 53_693_175
+        machine.runFrame()
+        let first = machine.cycles
+        for _ in 1..<10 { machine.runFrame() }
+        // CPU cycles: psx-spx's NTSC video clock, 53.693175 MHz, against the CPU's 33.8688 MHz. The first
+        // frame ends at the power-on vertical blank, line 255, the rest a field later each.
+        let expected = (9 * 263 + 255) * 3413 * 33_868_800 / 53_693_175
         #expect(abs(Int(machine.cycles) - expected) < 200)
         #expect(machine.frame == 10)
         // psx-spx's 59.826 Hz, within the 0.015% its 3413 cycles a line differ from the rate's 3412.5;
         // nocash's 11/7 clock gave 59.29 Hz.
-        let rate = 33_868_800 * 10 / Double(machine.cycles)
+        let rate = 33_868_800 * 9 / Double(machine.cycles - first)
         #expect(abs(rate - 59.826) < 0.02)
+    }
+
+    /// CPU cycles in `lines` NTSC scanlines.
+    static func cycles(lines: Int) -> Int { lines * 3413 * 33_868_800 / 53_693_175 }
+
+    @Test func theVerticalBlankAndTheFrameComeAtGP1h07sY2() throws {
+        // psx-spx: GP1(07h)'s Y2 ends the display's lines, and the vertical blank starts there. Read from
+        // SwanStation's recorded RAM too (8d, 2026-11-30): a program counting in a loop, its count stored
+        // at each vertical blank's interrupt, saw it at line Y2 for Y2 100 to 262, where the frame ends —
+        // after the first field, whose blank came at line 255 or Y2, the later.
+        let machine = makeMachine()
+        try machine.bus.store32(0x1F80_1814, 0x0700_0000 | 100 << 10 | 16)
+        machine.runFrame()
+        #expect(abs(Int(machine.cycles) - Self.cycles(lines: 255)) < 200)
+        #expect(try machine.bus.load32(0x1F80_1070) & Interrupt.vblank.rawValue != 0)
+        machine.runFrame()
+        #expect(abs(Int(machine.cycles) - Self.cycles(lines: 100 + 263)) < 200)
+        // A Y2 past the field's 263 lines: the frame ends with the field, and no vertical blank's
+        // interrupt comes (psx-spx, GP1(07h): "If Y2 is set to a much too large value, then the hardware
+        // stops to generate vblank interrupts").
+        try machine.bus.store32(0x1F80_1814, 0x0700_0000 | 300 << 10 | 16)
+        try machine.bus.store32(0x1F80_1070, ~Interrupt.vblank.rawValue) // acknowledged
+        machine.runFrame()
+        #expect(abs(Int(machine.cycles) - Self.cycles(lines: 263 * 2)) < 200)
+        #expect(try machine.bus.load32(0x1F80_1070) & Interrupt.vblank.rawValue == 0)
+        machine.runFrame()
+        #expect(abs(Int(machine.cycles) - Self.cycles(lines: 263 * 3)) < 200)
+        #expect(try machine.bus.load32(0x1F80_1070) & Interrupt.vblank.rawValue == 0)
+        // Y2 back within the field: the interrupt comes again, at its line.
+        try machine.bus.store32(0x1F80_1814, 0x0700_0000 | 100 << 10 | 16)
+        machine.runFrame()
+        #expect(abs(Int(machine.cycles) - Self.cycles(lines: 263 * 3 + 100)) < 200)
+        #expect(try machine.bus.load32(0x1F80_1070) & Interrupt.vblank.rawValue != 0)
+        // The first field's blank comes at Y2 when Y2 is past 255.
+        let later = makeMachine()
+        try later.bus.store32(0x1F80_1814, 0x0700_0000 | 258 << 10 | 16)
+        later.runFrame()
+        #expect(abs(Int(later.cycles) - Self.cycles(lines: 258)) < 200)
+    }
+
+    @Test func atPowerOnAndAfterGP1h00TheVerticalBlankComesAtLine255() throws {
+        // psx-spx's GP1(00h) sets Y2 to 010h + 240; SwanStation's recorded RAM put the blank at line 255,
+        // field after field, at power-on and after GP1(00h) alike (8d, 2026-11-30).
+        let machine = makeMachine()
+        machine.runFrame()
+        #expect(abs(Int(machine.cycles) - Self.cycles(lines: 255)) < 200)
+        try machine.bus.store32(0x1F80_1814, 0x0700_0000 | 200 << 10 | 16)
+        machine.runFrame()
+        #expect(abs(Int(machine.cycles) - Self.cycles(lines: 200 + 263)) < 200)
+        try machine.bus.store32(0x1F80_1814, 0)
+        machine.runFrame()
+        #expect(abs(Int(machine.cycles) - Self.cycles(lines: 255 + 263)) < 200)
     }
 
     @Test func everyFrameRequestsTheVerticalBlank() throws {

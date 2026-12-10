@@ -6,21 +6,34 @@
 /// The DMA controller, 0x1F801080–0x1F8010FF: seven channels (MDEC in, MDEC out, GPU, CD-ROM, SPU,
 /// PIO, OTC), DPCR and DICR. Ported from ProjectPSX's `DMA.cs`, `DmaChannel.cs` and
 /// `InterruptChannel.cs`: a transfer completes at once, except sync mode 1, which moves one block per
-/// tick (GPU-from-RAM and MDEC in: up to 0x10000 words a tick). Only OTC (the ordering-table clear)
-/// writes real data; the device channels move words to and from the stubs until their devices exist.
+/// tick (GPU-from-RAM and MDEC in: up to 0x10000 words a tick), and chopping, which moves a DMA window
+/// per CPU window. Only OTC (the ordering-table clear) writes real data; the device channels move
+/// words to and from the stubs until their devices exist.
 ///
 /// Where it departs from ProjectPSX (psx-spx decides):
 /// - Words move one at a time between RAM and the device; ProjectPSX hands the device a span of RAM.
 ///   Nothing guest-sized is ever allocated.
-/// - No store or tick moves more than 0x10000 words on a channel; ProjectPSX moves GPU-from-RAM's and
-///   MDEC in's every block at once, up to 2³² words.
+/// - In sync modes 0 and 1 no store or tick moves more than 0x10000 words on a channel; ProjectPSX
+///   moves GPU-from-RAM's and MDEC in's every block at once, up to 2³² words. A sync mode 2 list still
+///   moves whole in its store, bounded by ProjectPSX's 0xFFFF packets of up to 255 words each.
+/// - A chopped transfer started within a slice counts its first CPU window from its own store.
 /// - A transfer walks memory by CHCR's step, −4 included, with a 24-bit address that writes nothing
 ///   past RAM's 8 MB window; ProjectPSX always counts up and folds every address into RAM.
 /// - MADR and BCR end as psx-spx says: sync mode 0 keeps MADR, sync mode 1 leaves it at the end
 ///   address with BA counted down to 0, and sync mode 2 leaves the end marker.
 /// - A block size or count of 0 means 0x10000; ProjectPSX does so only for sync mode 0.
-/// - Not modelled, as in ProjectPSX: DICR's bus error flag (bit 15 on a transfer past RAM), and its
-///   bits 0–6, which ask for an interrupt per block.
+/// - A transfer costs the CPU psx-spx's time ("DMA Channels": per 100h words, 0110h clocks for MDEC,
+///   the GPU and OTC, 1800h for the CD-ROM, the BIOS's 24 a word, 0420h for the SPU and 1400h for
+///   PIO), its fractions carried to the next; a linked list's headers cost as its words do. The CPU
+///   stalls for all of it (`takeStall()`, which the bus adds to the slice's cycles); ProjectPSX's DMA
+///   costs nothing.
+/// - Chopping moves the transfer a DMA window (1 << N words) at a time, the CPU running a CPU window
+///   (1 << M cycles) between, MADR and BCR following each window; ProjectPSX moves it at once.
+/// - DICR's bits 0–5 ask for the channel's flag after each sync mode 1 block and each linked-list
+///   packet, as well as at the end; ProjectPSX keeps none of them.
+/// - DICR's bit 15 is the bus error flag: set by a transfer that touches an address past RAM's 8 MB,
+///   and by a linked list's next address past 8 MB other than the end marker FFFFFFh, which stops the
+///   list there. ProjectPSX has no bus error.
 public final class DMA {
     /// One channel's registers.
     public struct Channel: Sendable {
@@ -39,6 +52,13 @@ public final class DMA {
         var unknown30: UInt32 = 0
         /// Sync mode 1's blocks still to move, up to 0x10000.
         var pendingBlocks: UInt32 = 0
+        /// A chopped transfer's words still to move.
+        var choppedWords = 0
+        /// A chopped transfer's CPU cycles still to run before its next DMA window.
+        var cpuWindowLeft = 0
+        /// The CPU's cycles of the current slice from before a chopped transfer started, which its
+        /// first CPU window doesn't count.
+        var cpuCyclesBeforeStart = 0
 
         /// Sync mode 0 starts on its trigger bit; the others on the enable bit alone.
         var isActive: Bool { syncMode == 0 ? enabled && trigger : enabled }
@@ -62,7 +82,10 @@ public final class DMA {
             trigger = (value >> 28) & 0x1 != 0
             unknown29 = (value >> 29) & 0x1
             unknown30 = (value >> 30) & 0x1
-            if !enabled { pendingBlocks = 0 }
+            if !enabled {
+                pendingBlocks = 0
+                choppedWords = 0
+            }
         }
     }
 
@@ -73,14 +96,24 @@ public final class DMA {
     /// DPCR: each channel's priority and master enable.
     @exclusivity(unchecked) public private(set) var control: UInt32 = 0x0765_4321
     // DICR's fields.
-    @exclusivity(unchecked) var unknownLow: UInt32 = 0
-    @exclusivity(unchecked) var forceIRQ = false
+    /// Bits 0–5: a channel's flag after each block or packet too.
+    @exclusivity(unchecked) var perBlock: UInt32 = 0
+    /// Bit 15: the bus error flag, which the guest can write too.
+    @exclusivity(unchecked) var busError = false
     @exclusivity(unchecked) var irqEnable: UInt32 = 0
     @exclusivity(unchecked) var masterEnable = false
     @exclusivity(unchecked) var irqFlags: UInt32 = 0
     @exclusivity(unchecked) var masterFlag = false
     /// DICR's bit 31 rose since the last tick.
     @exclusivity(unchecked) var edge = false
+    /// The transfers' time not yet charged to the CPU, in 1/256 cycles.
+    @exclusivity(unchecked) var stall = 0
+    /// The cycles charged to the CPU since the last tick, which the slice spent stalled, not running.
+    @exclusivity(unchecked) var chargedSinceTick = 0
+    /// Some channel is chopping: the tick has CPU windows to count.
+    @exclusivity(unchecked) var choppedChannels: UInt32 = 0
+    /// The slice's cycles when the bus hands the DMA a store: where a chopped transfer it starts begins.
+    @exclusivity(unchecked) var sliceCyclesAtWrite = 0
 
     let ram: UnsafeMutableRawPointer
     let gpu: GPU
@@ -100,7 +133,7 @@ public final class DMA {
     /// DICR, 0x1F8010F4. Bits 0–5 are read/write on hardware (ps1-tests' io-access-bitwidth: 0x78
     /// written reads 0x38), though psx-spx lists 0–6; ProjectPSX drops them.
     public var interrupt: UInt32 {
-        unknownLow | (forceIRQ ? 1 : 0) << 15 | irqEnable << 16 | (masterEnable ? 1 : 0) << 23
+        perBlock | (busError ? 1 : 0) << 15 | irqEnable << 16 | (masterEnable ? 1 : 0) << 23
             | irqFlags << 24 | (masterFlag ? 1 : 0) << 31
     }
 
@@ -141,14 +174,15 @@ public final class DMA {
             // psx-spx: OTC's CHCR keeps only bits 24, 28 and 30, and its bit 1 (step −4) is fixed;
             // ProjectPSX stores every field and masks only the read, which also drops bit 24.
             channels[channel].setControl(channel == 6 ? value & 0x5100_0000 | 0x2 : value)
+            if channels[channel].choppedWords == 0 { choppedChannels &= ~(1 << UInt32(channel)) }
             start(channel)
         default: break
         }
     }
 
     func writeInterrupt(_ value: UInt32) {
-        unknownLow = value & 0x3F
-        forceIRQ = (value >> 15) & 0x1 != 0
+        perBlock = value & 0x3F
+        busError = (value >> 15) & 0x1 != 0
         irqEnable = (value >> 16) & 0x7F
         masterEnable = (value >> 23) & 0x1 != 0
         irqFlags &= ~((value >> 24) & 0x7F) // writing 1 acknowledges
@@ -161,7 +195,7 @@ public final class DMA {
     /// bit 31 is set and on no write.
     func updateMasterFlag() {
         let wasSet = masterFlag
-        masterFlag = forceIRQ || masterEnable && irqFlags != 0
+        masterFlag = busError || masterEnable && irqFlags != 0
         if masterFlag && !wasSet { edge = true }
     }
 
@@ -173,17 +207,39 @@ public final class DMA {
     /// only in sync mode 0, so a sync mode 1 count of 0 never finished.
     static func count(_ field: UInt32) -> Int { field == 0 ? 0x1_0000 : Int(field) }
 
+    /// A channel's time per 100h words (psx-spx, "DMA Channels"): CD-ROM at the BIOS's 24 clocks a
+    /// word, the SPU at 0420h, PIO at 1400h, and the others, which only RAM's speed bounds, at 0110h.
+    static func clocksPer100hWords(_ channel: Int) -> Int {
+        switch channel {
+        case 3: 0x1800
+        case 4: 0x420
+        case 5: 0x1400
+        default: 0x110
+        }
+    }
+
+    /// The transfers' whole cycles not yet charged, which the CPU stalls for: the bus adds them to the
+    /// slice's cycles. A fraction waits for the next transfer.
+    func takeStall() -> Int {
+        let cycles = stall >> 8
+        stall &= 0xFF
+        chargedSinceTick &+= cycles
+        return cycles
+    }
+
     func start(_ channel: Int) {
         guard channels[channel].isActive, isMasterEnabled(channel) else { return }
         switch channels[channel].syncMode {
+        case 0 where channels[channel].chopping != 0:
+            channels[channel].trigger = false
+            channels[channel].choppedWords = Self.count(channels[channel].blockSize)
+            // The slice's CPU cycles so far came before the transfer: the slice's cycles at the store,
+            // less the stall already charged in it.
+            channels[channel].cpuCyclesBeforeStart = max(sliceCyclesAtWrite &- chargedSinceTick, 0)
+            choppedChannels |= 1 << UInt32(channel)
+            moveChoppingWindow(channel)
         case 0:
-            let end = transfer(channel, words: Self.count(channels[channel].blockSize))
-            // psx-spx: sync mode 0 moves MADR, and counts BC down to 0, only with chopping on;
-            // ProjectPSX always moves MADR.
-            if channels[channel].chopping != 0 {
-                channels[channel].base = end
-                channels[channel].blockSize = 0
-            }
+            _ = transfer(channel, words: Self.count(channels[channel].blockSize))
             finish(channel)
         case 1:
             channels[channel].trigger = false
@@ -202,9 +258,30 @@ public final class DMA {
         channels[channel].trigger = false
         // psx-spx: a completion sets its channel's flag only if both its enable bit and the master
         // enable (bit 23) are set; ProjectPSX checks the channel's bit alone.
+        flag(channel)
+    }
+
+    /// Sets the channel's DICR flag, as a completion does, or a block's or packet's with its bit 0–5.
+    func flag(_ channel: Int) {
         let bit: UInt32 = 1 << UInt32(channel)
         if masterEnable && irqEnable & bit != 0 { irqFlags |= bit }
         updateMasterFlag()
+    }
+
+    /// Moves a chopped transfer's next DMA window: 1 << N words, or what is left; then the CPU has its
+    /// window of 1 << M cycles before the next (psx-spx). MADR and BCR follow each window, BCR counting
+    /// down to 0.
+    func moveChoppingWindow(_ channel: Int) {
+        let words = min(channels[channel].choppedWords, 1 << Int(channels[channel].choppingDMAWindow))
+        channels[channel].base = transfer(channel, words: words)
+        channels[channel].choppedWords -= words
+        channels[channel].blockSize = UInt32(channels[channel].choppedWords) & 0xFFFF
+        if channels[channel].choppedWords == 0 {
+            choppedChannels &= ~(1 << UInt32(channel))
+            finish(channel)
+        } else {
+            channels[channel].cpuWindowLeft = 1 << Int(channels[channel].choppingCPUWindow)
+        }
     }
 
     /// The most words a channel moves in one store or one tick: one block's most. It bounds the host's
@@ -227,12 +304,30 @@ public final class DMA {
         // psx-spx: MADR ends each block at the next one's start, and BA counts down to 0; ProjectPSX
         // leaves BCR as written.
         channels[channel].blockCount = (pending - blocks) & 0xFFFF
-        if pending == blocks { finish(channel) }
+        if pending == blocks {
+            finish(channel)
+        } else if perBlock & (1 << UInt32(channel)) != 0 {
+            flag(channel) // psx-spx: "interrupts can occur for every slice"
+        }
     }
 
-    /// Moves pending blocks; true when DICR's bit 31 rose since the last tick, which requests the DMA
-    /// interrupt.
-    func tick() -> Bool {
+    /// Ends a slice of `elapsed` cycles: chopped transfers move the DMA windows the CPU's share of it
+    /// has earned, and sync mode 1 its pending blocks. True when DICR's bit 31 rose since the last
+    /// tick, which requests the DMA interrupt. What these move the next slice pays (`takeStall()`).
+    func tick(_ elapsed: Int) -> Bool {
+        let cpuCycles = max(elapsed &- chargedSinceTick, 0)
+        chargedSinceTick = 0
+        if choppedChannels != 0 {
+            for channel in 0..<7 where channels[channel].choppedWords > 0 {
+                var cycles = max(cpuCycles &- channels[channel].cpuCyclesBeforeStart, 0)
+                channels[channel].cpuCyclesBeforeStart = 0
+                while channels[channel].choppedWords > 0 && cycles >= channels[channel].cpuWindowLeft {
+                    cycles -= channels[channel].cpuWindowLeft
+                    moveChoppingWindow(channel)
+                }
+                if channels[channel].choppedWords > 0 { channels[channel].cpuWindowLeft -= cycles }
+            }
+        }
         for channel in 0..<7 { transferBlocksIfPending(channel) }
         defer { edge = false }
         return edge
@@ -255,13 +350,26 @@ public final class DMA {
         ram.storeBytes(of: value.littleEndian, toByteOffset: Int(address & 0x1F_FFFC), as: UInt32.self)
     }
 
+    /// Whether `count` words from `start` by `step`, in 24 bits, touch an address past RAM's 8 MB.
+    static func leavesRAM(_ start: UInt32, words count: Int, step: UInt32) -> Bool {
+        if start >= 0x80_0000 { return true }
+        let span = UInt32(count - 1) * 4 // a call moves at most 0x10000 words: 256 KB
+        return step == 4 ? start + span >= 0x80_0000 : span > start // counting down wraps to FFFFFCh
+    }
+
     /// Moves `count` words between RAM and the channel's device, one at a time, from MADR in CHCR's
     /// direction and step; returns the address after the last word, word-aligned in 24 bits (psx-spx).
     /// ProjectPSX hands the device a span of RAM, always counting up; here nothing guest-sized is built.
+    /// Charges the words' time, and raises the bus error flag for words past RAM.
     func transfer(_ channel: Int, words count: Int) -> UInt32 {
         let step = channels[channel].step
         var address = channels[channel].base & 0xFF_FFFC
         guard count > 0 else { return address }
+        stall &+= count &* Self.clocksPer100hWords(channel)
+        if Self.leavesRAM(address, words: count, step: step) {
+            busError = true
+            updateMasterFlag()
+        }
         @inline(__always) func advance() { address = (address &+ step) & 0xFF_FFFC }
         if channels[channel].toRAM {
             switch channel {
@@ -311,14 +419,24 @@ public final class DMA {
     }
 
     /// GPU sync mode 2: a linked list of packets in RAM, each header's top byte its length in words.
+    /// Each header and word costs a word's time.
     func linkedList(_ channel: Int) {
         var address = channels[channel].base
+        let perBlock = self.perBlock & (1 << UInt32(channel)) != 0
+        var words = 0
+        defer { stall &+= words &* Self.clocksPer100hWords(channel) }
+        // psx-spx: an address past 8 MB is invalid; FFFFFFh is the end marker.
+        if address & 0x80_0000 != 0 {
+            if address & 0xFF_FFFF != 0xFF_FFFF { raiseBusError() }
+            return
+        }
         var hardStop = 0xFFFF // ProjectPSX's guard against endless lists
         while hardStop > 0 {
             hardStop -= 1
             let header = ramWord(address)
             var current = address
             let size = header >> 24
+            words &+= 1 &+ Int(size)
             if size > 0 {
                 current = (address &+ 4) & 0x1F_FFFC
                 var word = current
@@ -329,9 +447,12 @@ public final class DMA {
             }
             if header & 0x80_0000 != 0 {
                 // psx-spx: MADR ends holding the end marker; ProjectPSX folds it into RAM, 0x1FFFFC.
+                // Any other address past 8 MB stops the list too, with a bus error.
                 channels[channel].base = header & 0xFF_FFFF
+                if header & 0xFF_FFFF != 0xFF_FFFF { raiseBusError() }
                 return
             }
+            if perBlock { flag(channel) } // psx-spx: "every ... linked-list transfer"
             if current == header & 0x1F_FFFC { // a list that points at itself
                 address = current
                 break
@@ -339,5 +460,10 @@ public final class DMA {
             address = header & 0x1F_FFFC
         }
         channels[channel].base = address
+    }
+
+    func raiseBusError() {
+        busError = true
+        updateMasterFlag()
     }
 }

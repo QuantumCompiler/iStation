@@ -6,10 +6,11 @@
 //
 //   ProjectPSXTrace --bios <image> [--exe <file>] [--frames <n>] [--instructions <trace>]
 //                   [--full-state-interval <n>] [--frame-trace <trace>] [--tty <file>]
+//                   [--vram-dump <file>]   VRAM's 1 MB as 1555 at the last frame, as the frame record checksums it
 //
 // Exit status: 0 done, 2 the arguments or an output file were wrong, 3 ProjectPSX stopped with an exception — what was
-// recorded until then is kept, and the last line says at which frame — 4 with --exe and --tty, the EXE
-// never started (only SCPH-1001's BIOS loads one).
+// recorded until then is kept, except --vram-dump's file, which isn't written, and the last line says
+// at which frame — 4 with --exe and --tty, the EXE never started (only SCPH-1001's BIOS loads one).
 //
 // The BIOS is the caller's: the user's own dump, or an image built in code. Nothing is copied.
 
@@ -25,8 +26,10 @@ sealed class Host : IHostWindow {
     public int Frames;
     public int Limit;
 
+    // The GPU hands its 32-bit VRAM, the Bits of the VRAM it draws into: the trace converts that VRAM
+    // to 1555 with its own GetPixelBGR555.
     public void Render(int[] vram) {
-        if (Frames < Limit) IStationTrace.Frame(Console.Bus.Ram);
+        if (Frames < Limit) IStationTrace.Frame(Console.Bus.Ram, Console.Gpu.Vram);
         Frames++;
     }
 
@@ -38,7 +41,7 @@ sealed class Host : IHostWindow {
 }
 
 static class Program {
-    static readonly HashSet<string> Known = new() { "bios", "exe", "frames", "instructions", "full-state-interval", "frame-trace", "tty" };
+    static readonly HashSet<string> Known = new() { "bios", "exe", "frames", "instructions", "full-state-interval", "frame-trace", "tty", "vram-dump" };
 
     static int Main(string[] args) {
         // ProjectPSX waits on the console's input after some of its messages (an unhandled CD-ROM
@@ -75,6 +78,7 @@ static class Program {
         }
 
         BUS.bios = bios;
+        FileStream vramDumpFile = null;
         // The TTY — the BIOS's putchar and expansion 2's DUART — to its own file, apart from ProjectPSX's
         // log lines. An EXE's starts at its entry point: the BIOS's messages before it aren't the program's.
         try {
@@ -84,12 +88,41 @@ static class Program {
             }
             if (options.TryGetValue("instructions", out var instructions)) IStationTrace.StartInstructions(instructions, interval);
             if (options.TryGetValue("frame-trace", out var frameTrace)) IStationTrace.StartFrames(frameTrace);
+            // --vram-dump's file is created now, so a path that can't be written fails before the run.
+            if (options.TryGetValue("vram-dump", out var vramDump)) {
+                vramDumpFile = File.Create(vramDump);
+                IStationTrace.keepVram = true;
+            }
         } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) {
             return Usage($"an output file can't be written: {error.Message}");
         }
 
         var host = new Host { Limit = frames };
         var clock = Stopwatch.StartNew();
+        // --vram-dump: VRAM at the last frame record, or where the run ended when it recorded none.
+        bool DumpVram() {
+            if (vramDumpFile == null) return true;
+            try {
+                if (host.Frames == 0 && host.Console != null) IStationTrace.ConvertVram(host.Console.Gpu.Vram);
+                vramDumpFile.Write(IStationTrace.vram1555);
+                vramDumpFile.Dispose();
+                return true;
+            } catch (IOException error) {
+                System.Console.Error.WriteLine($"ProjectPSXTrace: --vram-dump can't be written: {error.Message}");
+                return false;
+            }
+        }
+        // A run ProjectPSX stopped writes no dump: its last frame record's VRAM isn't the frame asked
+        // for, and a dump would be compared as if it were. The file created up front is removed.
+        string DropVramDump() {
+            if (vramDumpFile == null) return "";
+            var path = vramDumpFile.Name;
+            vramDumpFile.Dispose();
+            try { File.Delete(path); } catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) {
+                return $"; --vram-dump's empty file couldn't be removed: {error.Message}";
+            }
+            return "; no VRAM dump written";
+        }
         try {
             host.Console = new ProjectPSX.ProjectPSX(host, exe ?? "");
             // No disc, ever, and ProjectPSX can't answer "no disc": its CD has no tracks without a disc
@@ -99,14 +132,16 @@ static class Program {
             host.Console.toggleCdRomLid();
             while (host.Frames < frames) host.Console.RunFrame();
         } catch (Exception error) {
-            // ProjectPSX stopped: keep what was recorded, and say where.
+            // ProjectPSX stopped: keep what was recorded, and say where — but not VRAM (above).
             IStationTrace.Finish();
             IStationTrace.tty?.Dispose();
-            System.Console.Error.WriteLine($"[ProjectPSXTrace] stopped at frame {host.Frames}, {IStationTrace.cycles} CPU cycles, {clock.Elapsed.TotalSeconds:F2} s: {error.GetType().Name}: {error.Message}");
+            var vramNote = DropVramDump();
+            System.Console.Error.WriteLine($"[ProjectPSXTrace] stopped at frame {host.Frames}, {IStationTrace.cycles} CPU cycles, {clock.Elapsed.TotalSeconds:F2} s{vramNote}: {error.GetType().Name}: {error.Message}");
             return 3;
         }
         IStationTrace.Finish();
         IStationTrace.tty?.Dispose();
+        if (!DumpVram()) return 2;
         var summary = $"[ProjectPSXTrace] {host.Frames} frames, {IStationTrace.cycles} CPU cycles, {clock.Elapsed.TotalSeconds:F2} s";
         if (IStationTrace.ttyFrom is uint never) {
             // The PC never reached the EXE's entry: on a BIOS other than SCPH-1001 its load never runs.
@@ -119,7 +154,7 @@ static class Program {
 
     static int Usage(string why) {
         System.Console.Error.WriteLine($"ProjectPSXTrace: {why}");
-        System.Console.Error.WriteLine("usage: ProjectPSXTrace --bios <image> [--exe <file>] [--frames <n>] [--instructions <trace>] [--full-state-interval <n>] [--frame-trace <trace>] [--tty <file>]");
+        System.Console.Error.WriteLine("usage: ProjectPSXTrace --bios <image> [--exe <file>] [--frames <n>] [--instructions <trace>] [--full-state-interval <n>] [--frame-trace <trace>] [--tty <file>] [--vram-dump <file>]");
         return 2;
     }
 }

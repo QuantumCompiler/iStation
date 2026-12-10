@@ -9,6 +9,11 @@
 /// the load-delay slot and write-back; its branch-delay bookkeeping; its COP0. Generic over the bus,
 /// coprocessor 2 and tracer it is given, all specialized into the hot path (ADR 0015). Where
 /// ProjectPSX and psx-spx disagree, psx-spx decides and the difference is noted beside the code.
+/// Where psx-spx is silent, 8d's readings of SwanStation's recorded RAM (2026-11-30) decide, each noted
+/// beside the code: an exception costs the wait states of the fetch it throws away (`raise`); CAUSE's
+/// bits 28–29 hold the opcode's bits 26–27 for every exception, an interrupt's those of the instruction
+/// it precedes (`raise`, `handleInterrupts`); MFC0 reads CAUSE's bit 10 as the interrupt line is then;
+/// and an isolated store reaches the bus's cache (`heldBack`). ProjectPSX does none of these.
 public final class R3000A<Bus: R3000ABus, Cop2: Coprocessor2, Tracer: R3000ATracer> {
     public let bus: Bus
 
@@ -26,6 +31,12 @@ public final class R3000A<Bus: R3000ABus, Cop2: Coprocessor2, Tracer: R3000ATrac
     @exclusivity(unchecked) public var lo: UInt32 = 0
     /// Cycles taken so far, by the bus's fetch timings.
     @exclusivity(unchecked) public var cycles: UInt64 = 0
+    /// An exception's wasted fetch (`raise`), added to the next instruction's cycles: an interrupt's,
+    /// taken between instructions, waits here for the instruction after it, which the console's run
+    /// loop counts in before running it.
+    @exclusivity(unchecked) @usableFromInline var exceptionCycles = 0
+    /// `exceptionCycles`, for the console's run loop.
+    @inlinable public var pendingExceptionCycles: Int { exceptionCycles }
 
     @usableFromInline let gpr: UnsafeMutablePointer<UInt32>
     @usableFromInline let cop0: UnsafeMutablePointer<UInt32>
@@ -149,6 +160,8 @@ public final class R3000A<Bus: R3000ABus, Cop2: Coprocessor2, Tracer: R3000ATrac
         }
         memoryAccess()
         registerWriteBack()
+        fetchCycles &+= exceptionCycles
+        exceptionCycles = 0
         cycles &+= UInt64(fetchCycles)
 
         if Tracer.isEnabled {
@@ -168,7 +181,8 @@ public final class R3000A<Bus: R3000ABus, Cop2: Coprocessor2, Tracer: R3000ATrac
         // the GTE command isn't lost (its comment names Crash Bandicoot's intro).
         // A peek, not a fetch: ProjectPSX reads RAM or the BIOS directly, and a look-ahead must neither
         // cost cycles nor touch a device.
-        if let next = bus.peek32(pc), next >> 26 == 0x12 { return }
+        let next = bus.peek32(pc) ?? 0
+        if next >> 26 == 0x12 { return }
 
         if bus.interruptPending {
             cop0[COP0Register.cause] |= 0x400
@@ -179,7 +193,10 @@ public final class R3000A<Bus: R3000ABus, Cop2: Coprocessor2, Tracer: R3000ATrac
         let mask = (cop0[COP0Register.sr] >> 8) & 0xFF
         let pending = (cop0[COP0Register.cause] >> 8) & 0xFF
         if enabled && mask & pending != 0 {
-            raise(.interrupt)
+            // CAUSE's bits 28-29: for an interrupt, SwanStation's recorded RAM shows the opcode bits 26-27
+            // of the instruction it comes before (8d, 2026-11-30); `raise` gives the rest. ProjectPSX
+            // leaves them 0.
+            raise(.interrupt, coprocessor: next >> 26 & 0x3)
         }
     }
 
@@ -229,8 +246,23 @@ public final class R3000A<Bus: R3000ABus, Cop2: Coprocessor2, Tracer: R3000ATrac
 
     /// Enters an exception: pushes SR's mode bits, records CAUSE and EPC (and, in a delay slot,
     /// BD, BT and the jump destination), and jumps to the vector.
+    ///
+    /// CAUSE's bits 28–29 (CE) are `coprocessor`, by default the current instruction's opcode bits
+    /// 26–27 (0 for a fetch that failed). psx-spx gives CE only for Coprocessor Unusable — "the
+    /// coprocessor number if the exception occurred because of a coprocessor instruction for a
+    /// coprocessor which wasn't enabled in SR" — which is those bits for COPn, LWCn and SWCn; for every
+    /// other exception it is silent, and SwanStation's recorded RAM shows an interrupt reporting the
+    /// opcode bits of the instruction it precedes (8d, 2026-11-30), so every exception reports its
+    /// instruction's: an LW's address or bus error 3, as its opcode is 23h.
     @inlinable
-    func raise(_ code: ExceptionCode, coprocessor: UInt32 = 0) {
+    func raise(_ code: ExceptionCode, coprocessor: UInt32? = nil) {
+        // The instruction fetched after the one stopped — or, for an interrupt, the one it comes before —
+        // is thrown away, its wait states spent. Evidenced for SYSCALL and BREAK only: SwanStation's
+        // recorded RAM shows either costing that fetch's wait states more than its own (8d, 2026-11-30:
+        // 24 cycles from the BIOS, 6 from uncached RAM, none from the cache). Charged to every exception,
+        // interrupts included, by extrapolation. ProjectPSX charges an exception nothing.
+        exceptionCycles &+= bus.prefetchWaitCycles(pc)
+        let coprocessor = coprocessor ?? Self.id(word)
         let mode = cop0[COP0Register.sr] & 0x3F
         cop0[COP0Register.sr] = (cop0[COP0Register.sr] & ~UInt32(0x3F)) | ((mode << 2) & 0x3F)
         // The push clears KUc: the handler runs in kernel mode.

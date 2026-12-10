@@ -1,5 +1,5 @@
 #!/bin/bash
-# The App Store routine (ADR 0016): archives one app in its Release configuration into
+# The App Store routine (ADR 0026): archives one app in its Release configuration into
 # lib/src/darwin/build/<platform>/iStation.xcarchive. Its front is scripts/build.sh appstore, which
 # first writes MARKETING_VERSION from lib/release/VERSION.
 #

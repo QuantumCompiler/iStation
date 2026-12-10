@@ -1,6 +1,6 @@
 ---
 name: istation-maintenance-summarize-release
-description: Draft iStation's release notes for one version from evidence — ROADMAP, MILESTONES and the git range — with title and theme, intro, highlights, install, platforms, known limitations and reference, every claim checked; the release's range decides which applications' docs are read, and the skill asks when it cannot tell. Use when the user runs /istation-maintenance-summarize-release, or says "write the release notes", "draft the notes for v0.1.0", "what's new in this release", or "summarize the release for GitHub".
+description: Draft iStation's release notes for one version from evidence — ROADMAP, MILESTONES, the git range and the release's issues closed in the Jira queue (space IST, by its `fix-v…` label) — with title and theme, intro, highlights, install, platforms, known limitations and reference, every claim checked; the release's range decides which applications' docs are read, and the skill asks when it cannot tell. Use when the user runs /istation-maintenance-summarize-release, or says "write the release notes", "draft the notes for v0.1.0", "what's new in this release", or "summarize the release for GitHub".
 argument-hint: "[vX.Y.Z]"
 ---
 
@@ -10,13 +10,15 @@ The notes a GitHub release page shows for one iStation version, delivered as a d
 
 ## 0. Which application?
 
-iStation's documentation is split by kind, then by platform ([the router](../../../lib/documentation/CLAUDE.md)): `lib/documentation/{assistant,backlog,adrs,reference}/<app>/`. Today there is one application, **`darwin`**: the Apple apps, one Swift package at `lib/src/darwin/` with the macOS app (PS1 and PS2) and the iOS app (PS1); what binds one OS alone sits in that kind's `darwin/macos/` or `darwin/ios/`. A second application gets its own folder in each kind and a row in the router. Resolve which application this invocation means, and for work that binds one OS which OS folder, before reading anything else, in order:
+**The queue is Jira** (the user's call, 2026-12-10): the space **IST** on `quantumcompiler.atlassian.net`, reached with the Atlassian MCP server exactly as [Reaching the queue](../../../lib/documentation/backlog/README.md#reaching-the-queue) says, and shaped as [How the queue is shaped](../../../lib/documentation/backlog/README.md#how-the-queue-is-shaped) says (an item is an issue, an Epic is a release — titled by its version alone, `v0.2.0` is IST-1, `v0.3.0` IST-2, `v0.4.0` IST-3 — or the standing **`Maintenance: App`** (IST-23), a gate is a "Blocks" link, the build order is Rank, the release is the parent Epic and a `fix-v<x.y.z>` label). **If the server is missing or its calls fail, stop and tell the user** (it is re-authorized with `/mcp`). Never fall back on a document, a memory or git history to decide what is pending, ready or next.
 
-1. **The arguments.** An id or table names its queue: `darwin`'s version tables (`v0.0.1`, `v0.1.0`, …) with their numeric tracks (`4e`), and its standing `M<n>` and `A<n>` tables. A named document resolves by the backlog that holds it, and by its folder (`macos/`, `ios/`) to one OS.
-2. **The conversation.** What the work touches: the package, its cores, the apps, their build routines and their tools (`lib/src/darwin/`) are `darwin`'s; a screen, entitlement or setting of one app alone is that OS's folder; what both apps share is `darwin` itself.
+The application still has to be resolved, because it decides two things: the issue's **`queue-<app>` label**, and **which contributor docs bind the work**. iStation's documentation is split by kind, then by platform ([the router](../../../lib/documentation/CLAUDE.md)): `lib/documentation/{assistant,adrs,reference}/<app>/`. Today there is one application, **`darwin`** (label `queue-darwin`): the Apple apps, one Swift package at `lib/src/darwin/` with the macOS app (PS1 and PS2) and the iOS app (PS1). An item that binds one OS alone also carries the label `macos` or `ios`, and that OS's docs sit in the kind's `darwin/macos/` or `darwin/ios/`. A second application gets its own folder in each kind, a router row, a `queue-` label and its own maintenance Epic. Resolve which application this invocation means, and for work that binds one OS which OS, before touching anything, in order:
+
+1. **The arguments.** A Jira key (`IST-<n>`) names its issue: read it (`getJiraIssue`) and take the application from its `queue-` label and the OS from a `macos` or `ios` label. An id from the old markdown backlog (`IST-6e`, `4e`, `M2`) is **not a key** — `IST-6e` is not `IST-6` — and is found by its label (`project = IST AND labels = backlog-ist-6e`: `backlog-` and the old id lowercased; an old track's items by `epic-ist-track-<n>`). A release (the Epic titled by that version) holds every application's work, so its items' `queue-` labels say which. "Maintenance" is `Maintenance: App` (IST-23), today `darwin`'s.
+2. **The conversation.** What the work touches: the package, its cores, the apps, their build routines and their tools (`lib/src/darwin/`) are `darwin`'s; a screen, entitlement or setting of one app alone is that OS's (`macos` or `ios`); what both apps share is `darwin` itself.
 3. **Still ambiguous? Ask.** One AskUserQuestion — which application, or whether the work binds macOS alone, iOS alone or both apps — before anything is treated as decided. Never guess between them. A request for an application that has no folder yet (a web or Windows app, say) is asked about too, never filed under `darwin`.
 
-Everything below reads from the chosen application's folders, written `<app>` (today always `darwin`): its backlog index (`lib/documentation/backlog/<app>/README.md`) is the authority on that queue's tables, numbering, document format and link depths, and its contributor docs (`lib/documentation/assistant/<app>/CLAUDE.md` first) carry the invariants, the clean-room rule first among them. Where this skill says `<app>`, substitute the chosen application's folder name.
+Everything below reads the queue from Jira, narrowed by the chosen application's label (`AND labels = queue-<app>`), and reads the rules from the chosen application's contributor docs (`lib/documentation/assistant/<app>/CLAUDE.md` first), which carry the invariants, the clean-room rule first among them. Where this skill says `<app>`, substitute the chosen application's folder name. The [queue page](../../../lib/documentation/backlog/README.md) is the one statement of how the queue works; this skill points at its sections and does not restate them.
 
 ## 1. Pin the release and its range
 
@@ -53,11 +55,17 @@ gh release view <tag> --json body -q .body
   ```
 
   Read each one whole: what was built, its trade-offs, how it was verified. What wasn't verified, and every cost it names, feed Known limitations. Include the working tree (`git diff <base> -- …`) when drafting ahead of the merge.
-- **Items shipped** — backlog documents deleted anywhere in the range, asked of the log (one created and deleted inside it leaves no net diff) with no pathspec (the docs may have moved inside it): `git log --diff-filter=D --name-only --format= <base>..<end> | grep '/backlog/' | sort -u`. One with no MILESTONES entry was cancelled, not shipped.
+- **Items shipped** — the release's issues closed in Jira, read beside the MILESTONES entries above:
+
+  ```
+  project = IST AND labels = "fix-v<x.y.z>" AND statusCategory = Done ORDER BY Rank ASC
+  ```
+
+  Maintenance items (under `Maintenance: App`, IST-23) carry no `fix-` label, so their record is the MILESTONES entry naming their key. An issue carrying `cancelled` was closed unbuilt and is not a highlight. A release from before 2026-12-10 has no issues in Jira: its items are the backlog tickets its range deleted, asked of the log with no pathspec (`git log --diff-filter=D --name-only --format= <base>..<end> | grep '/backlog/' | sort -u`); one with no MILESTONES entry was cancelled, not shipped.
 - **Did the apps change?** `lib/scripts/changed.sh darwin <base> <end>`. Its paths include `lib/release/VERSION`, so `darwin=false` means the version didn't move either and the merge publishes nothing (`lib/scripts/version-check.sh` says the same): say so and stop. With `darwin=true`, `git diff --stat <base>..<end> -- lib/src/darwin/source lib/src/darwin/apps` tells a release of tools, scripts and the pipeline alone from one a player feels.
 - **The history** — `git log --oneline <base>..<end>` for anything the docs missed.
 - **What moves the fixed sections** — `git diff --stat <base>..<end> -- README.md lib/src/darwin/scripts` (Install); `platforms:` in `lib/src/darwin/Package.swift` (Platforms); `git diff --name-status <base>..<end> -- LICENSE lib/src/darwin/apps/Acknowledgements.json lib/documentation/reference/<app>` (Reference); and any work that closes a listed limitation.
-- **What is still open** — the Maintenance rows in `lib/documentation/backlog/<app>/README.md` and ROADMAP's "Decisions needed": candidates for Known limitations.
+- **What is still open** — the open Bugs under `Maintenance: App` (`project = IST AND parent = IST-23 AND statusCategory != Done ORDER BY Rank ASC`) and ROADMAP's "Decisions needed": candidates for Known limitations, told in the player's words.
 
 ## 4. Write it
 
@@ -110,7 +118,7 @@ Section by section:
 
 House style:
 
-- The audience plays games and installs the app. No backlog ids (`3e`, `M1`), no milestone letters, no dates, no "the user's call", no session narrative, no links into MILESTONES. Contributor mechanics (the pipelines, `cicd.sh`) appear only when they are the release's subject.
+- The audience plays games and installs the app. No Jira keys (`IST-14`) or old backlog ids (`3e`, `M1`), no milestone letters, no dates, no "the user's call", no session narrative, no links into MILESTONES. Contributor mechanics (the pipelines, `cicd.sh`) appear only when they are the release's subject.
 - No Sony logos or artwork; compatibility only ("plays PS1 games"). No BIOS, disc image or game is included or linked to: users bring their own.
 - Em dashes in prose; British spelling as iStation's docs have it ("licence", "behaviour"); no emoji; plain Markdown GitHub renders.
 - Honest over flattering: a cost is named where it is real.
@@ -122,7 +130,7 @@ Script what can be scripted:
 - nothing internal leaked — prints nothing, or only an Apple chip's name (`M1`), checked by eye:
 
   ```bash
-  grep -nE 'item [0-9]|\b[0-9]+[a-z]\b|\b[MA][0-9]+\b|Milestone [A-Z]\b|user.s call|20[0-9]{2}-[0-9]{2}-[0-9]{2}|backlog/|\[(user|default)' <draft>
+  grep -nE 'item [0-9]|\b[0-9]+[a-z]\b|\b[MA][0-9]+\b|IST-[0-9]|Milestone [A-Z]\b|user.s call|20[0-9]{2}-[0-9]{2}-[0-9]{2}|backlog/|\[(user|default)' <draft>
   ```
 
 - Install and Platforms are identical to the previous release's, unless a change was deliberate — diff the two sections with `diff --strip-trailing-cr` (a body edited on GitHub's page comes back with CRLF endings);

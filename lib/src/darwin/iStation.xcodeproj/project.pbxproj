@@ -33,12 +33,18 @@
 		864FEB15C2523DE68F3690AB /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		875AFCAB9A090DA68F00CACA /* build.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build.sh; sourceTree = "<group>"; };
 		88BD3A181616833AB9BEF9E5 /* Personal.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Personal.entitlements; sourceTree = "<group>"; };
+		5D0A1B2C3D4E5F6071829304 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		8FD962B3E5E8ADFA2AAFA4B2 /* Personal.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Personal.entitlements; sourceTree = "<group>"; };
 		93C35005D98FB9608FCA73A8 /* Acknowledgements.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = Acknowledgements.json; sourceTree = "<group>"; };
 		9B14CD9CB122FAFD8E5199F1 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		9DA34DB9C0D5DC06B370C7E4 /* AppStore.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppStore.entitlements; sourceTree = "<group>"; };
 		A30E39450C380D2CDC6CD682 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
 		A40ED5F030BA3FCD8229A0E3 /* .gitignore */ = {isa = PBXFileReference; lastKnownFileType = text; path = .gitignore; sourceTree = "<group>"; };
+		B0A7E1C2D3F4A5B6C7D8E9F1 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+		B0A7E1C2D3F4A5B6C7D8E9F2 /* build.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = build.sh; sourceTree = "<group>"; };
+		B0A7E1C2D3F4A5B6C7D8E9F3 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B0A7E1C2D3F4A5B6C7D8E9F4 /* AppStore.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppStore.entitlements; sourceTree = "<group>"; };
+		B0A7E1C2D3F4A5B6C7D8E9F5 /* AppScope.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = AppScope.entitlements; sourceTree = "<group>"; };
 		C93B50687CCA325E43FBE332 /* istation */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = istation; path = .; sourceTree = "<group>"; };
 		CA40BD3FDD20857ACBA75FC5 /* iStation Personal.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "iStation Personal.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		CCDA0073D61BBB7F3097E139 /* run.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = run.sh; sourceTree = "<group>"; };
@@ -85,6 +91,11 @@
 		91C209E285D39CF19B111FF8 /* documentation */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = documentation;
+			sourceTree = "<group>";
+		};
+		B0A7E1C2D3F4A5B6C7D8E9F6 /* Sources */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Sources;
 			sourceTree = "<group>";
 		};
 		B30F8CCFE9400406E6DE2819 /* .github */ = {
@@ -234,6 +245,7 @@
 		926D2629A3CE7C67880DE5DC /* tools */ = {
 			isa = PBXGroup;
 			children = (
+				B0A7E1C2D3F4A5B6C7D8E9F0 /* bookmark-probe */,
 				EBB960E4A172BF5F4A17D2D7 /* gate */,
 				5294CE81026D3B7C55B6FA4A /* istation-run */,
 				641BE41984AE489D4165FF82 /* jit-probe */,
@@ -274,9 +286,23 @@
 				02CF4A6A559AF871FADAF192 /* Sources */,
 				810518D886B08192A47FF3ED /* AppStore.entitlements */,
 				88BD3A181616833AB9BEF9E5 /* Personal.entitlements */,
+				5D0A1B2C3D4E5F6071829304 /* Info.plist */,
 			);
 			name = macOS;
 			path = apps/macos;
+			sourceTree = "<group>";
+		};
+		B0A7E1C2D3F4A5B6C7D8E9F0 /* bookmark-probe */ = {
+			isa = PBXGroup;
+			children = (
+				B0A7E1C2D3F4A5B6C7D8E9F1 /* README.md */,
+				B0A7E1C2D3F4A5B6C7D8E9F2 /* build.sh */,
+				B0A7E1C2D3F4A5B6C7D8E9F3 /* Info.plist */,
+				B0A7E1C2D3F4A5B6C7D8E9F4 /* AppStore.entitlements */,
+				B0A7E1C2D3F4A5B6C7D8E9F5 /* AppScope.entitlements */,
+				B0A7E1C2D3F4A5B6C7D8E9F6 /* Sources */,
+			);
+			path = "bookmark-probe";
 			sourceTree = "<group>";
 		};
 		C02F602F235BEE96322611AB /* iStation repository */ = {
@@ -489,6 +515,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = apps/macos/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
@@ -522,6 +549,7 @@
 				ENABLE_HARDENED_RUNTIME = YES;
 				ENABLE_USER_SCRIPT_SANDBOXING = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = apps/macos/Info.plist;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.games";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",

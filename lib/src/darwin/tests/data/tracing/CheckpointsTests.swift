@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import DataTracing
 import Foundation
 import SupportSandbox
@@ -56,3 +57,4 @@ import Testing
         #expect(throws: TraceError.self) { try Checkpoints.read(url) }
     }
 }
+#endif

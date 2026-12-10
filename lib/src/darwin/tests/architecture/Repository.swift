@@ -187,6 +187,11 @@ struct Violations {
         lines.append("[\(rule)] \(path): \(detail)")
     }
 
+    /// Adds every violation `other` found.
+    mutating func add(_ other: Violations) {
+        lines += other.lines
+    }
+
     var isEmpty: Bool { lines.isEmpty }
     var report: String { "\n" + lines.joined(separator: "\n") }
 }

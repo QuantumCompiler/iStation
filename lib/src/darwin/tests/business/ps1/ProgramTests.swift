@@ -107,15 +107,15 @@ import Testing
 
     /// Instructions retired in about `budget` cycles by a loop of `load`, a branch and its delay slot.
     func retired(_ load: UInt32, base: UInt32, budget: UInt64 = 70_000) -> (instructions: Int, cycles: UInt64) {
-        let machine = try! PS1Machine(bios: makeBIOS(), tracer: CountingTracer())
+        let machine = enablingTheInstructionCache(try! PS1Machine(bios: makeBIOS(), tracer: CountingTracer()))
         machine.load(makeEXE([MIPS.lui(s0, Int(base >> 16)), load, MIPS.beq(zero, zero, -2), MIPS.nop]))
         machine.run(cycles: budget)
         return (machine.cpu.tracer.count, machine.cycles)
     }
 
     @Test(arguments: [
-        (MIPS.nop, UInt32(0x8000_0000), 3), // three 1-cycle fetches
-        (MIPS.lw(t0, 0, s0), UInt32(0x8000_0000), 7), // RAM: 5
+        (MIPS.nop, UInt32(0x8000_0000), 3), // three 1-cycle fetches, from the instruction cache
+        (MIPS.lw(t0, 0, s0), UInt32(0x8000_0000), 9), // RAM: 7, psx-spx's 6-cycle access and its own
         (MIPS.lbu(t0, 0, s0), UInt32(0xBFC0_0000), 9), // BIOS, a byte: 7
         (MIPS.lw(t0, 0, s0), UInt32(0xBFC0_0000), 27), // BIOS, a word: 25
         (MIPS.lw(t0, 0, s0), UInt32(0x1F80_0000), 3), // scratchpad: 1
@@ -133,7 +133,7 @@ import Testing
     @Test func aNewConsoleIsPoweredOff() {
         let console = PS1Console()
         #expect(!console.isPoweredOn)
-        #expect(PS1Console.name == "PlayStation")
+        #expect(PS1Console.name == "PS1")
         console.runFrame()
         #expect(console.frame == 0)
     }

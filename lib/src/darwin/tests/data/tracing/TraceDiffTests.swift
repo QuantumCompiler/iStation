@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
-import DataTracing
+#if PERSONAL_BUILD || TRACEKIT
+@testable import DataTracing
 import Foundation
 import SupportSandbox
 import Testing
@@ -17,6 +18,44 @@ import Testing
 
     private func instructions(_ count: Int) -> [InstructionRecord] {
         (0..<count).map { InstructionRecord(pc: 0xBFC0_0000 + UInt32($0) * 4, word: UInt32($0), cycles: UInt64($0), registerChecksum: UInt64($0)) }
+    }
+
+    @Test func aCancelledTaskStopsTheComparison() async throws {
+        let sandbox = try Sandbox()
+        let records = instructions(10).map(TraceRecord.instruction)
+        let a = try trace(records, "a", in: sandbox)
+        let b = try trace(records, "b", in: sandbox)
+        let outcome = await Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return Result { try TraceDiff.firstDivergence(a, b) }
+        }.value
+        #expect(throws: CancellationError.self) { try outcome.get() }
+        #expect(try TraceDiff.firstDivergence(a, b) == nil, "outside a cancelled task it reads to the end")
+    }
+
+    @Test func aComparisonCancelledWhileReadingStopsAtItsNextLook() async throws {
+        let sandbox = try Sandbox()
+        let interval = TraceDiff.cancellationInterval
+        let records = instructions(2 * interval + 10).map(TraceRecord.instruction)
+        let a = try trace(records, "a", in: sandbox)
+        let b = try trace(records, "b", in: sandbox)
+        // Cancelled just past its first look, and just past its second: each time it reads on only to the
+        // next, a known number of records later, and stops there.
+        for cancelledAt in [1, interval + 1] {
+            let (outcome, read) = await Task {
+                var read = 0
+                let outcome = Result {
+                    try TraceDiff.firstDivergence(a, b, ignoringCycles: false) { index in
+                        read = index + 1
+                        if index == cancelledAt { withUnsafeCurrentTask { $0?.cancel() } }
+                    }
+                }
+                return (outcome, read)
+            }.value
+            #expect(throws: CancellationError.self, "cancelled after record \(cancelledAt)") { try outcome.get() }
+            let nextLook = (cancelledAt / interval + 1) * interval
+            #expect(read == nextLook, "cancelled after record \(cancelledAt), it reads to record \(nextLook), its next look, of \(records.count)")
+        }
     }
 
     @Test func identicalTracesDoNotDiverge() throws {
@@ -67,7 +106,22 @@ import Testing
         changed.gpr[29] = 0x801F_FFF0
         changed.epc = 4
         #expect(TraceDiff.differingFields(.fullState(state), .fullState(changed)) == ["gpr[29]", "epc"])
-        #expect(TraceDiff.differingFields(.fullState(state), .frame(FrameRecord(frame: 0, ramChecksum: 0, imageChecksum: 0, audioChecksum: 0))) == ["kind"])
+        #expect(TraceDiff.differingFields(.fullState(state), .frame(FrameRecord(frame: 0, ramChecksum: 0, vramChecksum: 0, audioChecksum: 0))) == ["kind"])
+    }
+
+    @Test func aFrameRecordsFieldsAreNamedVRAMsAmongThem() throws {
+        let sandbox = try Sandbox()
+        let left = (0..<4).map { FrameRecord(frame: UInt64($0), ramChecksum: 0x10 + UInt64($0), vramChecksum: 0x20 + UInt64($0), audioChecksum: 0) }
+        var right = left
+        right[2].vramChecksum = 0xBAD
+        let divergence = try #require(try TraceDiff.firstDivergence(
+            trace(left.map(TraceRecord.frame), "a", in: sandbox, granularity: .frame),
+            trace(right.map(TraceRecord.frame), "b", in: sandbox, granularity: .frame)
+        ))
+        #expect(divergence.index == 2)
+        #expect(divergence.fields == ["vramChecksum"])
+        let all = FrameRecord(frame: 9, ramChecksum: 1, vramChecksum: 2, audioChecksum: 3)
+        #expect(TraceDiff.differingFields(.frame(left[0]), .frame(all)) == ["frame", "ramChecksum", "vramChecksum", "audioChecksum"])
     }
 
     @Test func tracesOfDifferentGranularitiesAreNotCompared() throws {
@@ -77,3 +131,4 @@ import Testing
         #expect(throws: TraceError.granularityMismatch) { try TraceDiff.firstDivergence(a, b) }
     }
 }
+#endif

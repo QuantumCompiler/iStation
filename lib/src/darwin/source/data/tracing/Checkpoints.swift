@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import Foundation
 
 /// One window of a trace: the records before `endIndex`, from the previous checkpoint on, reduced
@@ -95,3 +96,4 @@ public enum Checkpoints {
         return CheckpointFile(granularity: granularity, window: load(UInt32.self, 8), recordCount: load(UInt64.self, 12), checkpoints: checkpoints)
     }
 }
+#endif

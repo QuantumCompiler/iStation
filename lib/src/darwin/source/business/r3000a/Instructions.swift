@@ -203,13 +203,15 @@ extension R3000A {
     /// While `accessGuarded`: true when a load or store must not reach the bus. In user mode, outside
     /// KUSEG, it is an address error, raised here, isolated cache or not, as psx-spx makes no exception
     /// for isolation and LWL and LWR raise it too; otherwise, with the cache isolated, it is ignored,
-    /// as in ProjectPSX.
+    /// as in ProjectPSX — but a store is handed to the bus's cache (`storeToIsolatedCache`), iStation's
+    /// own from psx-spx's "When isolated, all load and store operations are targetted to the cache".
     @inlinable
     func heldBack(_ address: UInt32, _ error: ExceptionCode, _ w: UInt32) -> Bool {
         if userMode && address & 0x8000_0000 != 0 {
             addressError(error, at: address, w)
             return true
         }
+        if cacheIsolated && error == .addressErrorStore { bus.storeToIsolatedCache(address, reg(Self.rt(w))) }
         return cacheIsolated
     }
 
@@ -439,6 +441,12 @@ extension R3000A {
             guard cop0Usable else {
                 raise(.coprocessorUnusable, coprocessor: 0)
                 return
+            }
+            if register == UInt32(COP0Register.cause) {
+                // CAUSE's bit 10 is the interrupt line as it is now: SwanStation's recorded RAM shows it
+                // clear in a handler that has acknowledged I_STAT before reading CAUSE (8d, 2026-11-30).
+                // ProjectPSX sets it only between instructions.
+                cop0[COP0Register.cause] = cop0[COP0Register.cause] & ~UInt32(0x400) | (bus.interruptPending ? 0x400 : 0)
             }
             lastCOP0Read = cop0[Int(register)]
             loadDelayed(Self.rt(w), lastCOP0Read)

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import BusinessR3000A
 import SupportMIPS
 import SupportR3000ATrace
@@ -42,3 +43,4 @@ import Testing
         #expect(cpu.epc == origin + 8)
     }
 }
+#endif

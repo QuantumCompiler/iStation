@@ -35,6 +35,11 @@ public final class InterruptController {
         status |= interrupt.rawValue
     }
 
+    /// Devices request the interrupts whose I_STAT bits `requests` holds.
+    func request(bits requests: UInt32) {
+        status |= requests
+    }
+
     public var isPending: Bool { status & mask != 0 }
 
     /// A 32-bit read of the register at `offset` (0 or 4); anything else in the block reads all ones.

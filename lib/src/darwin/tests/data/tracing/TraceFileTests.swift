@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 import DataTracing
 import Foundation
 import SupportSandbox
@@ -32,12 +33,13 @@ import Testing
 
     @Test func aFrameTraceIsPinnedByteForByte() throws {
         let sandbox = try Sandbox()
-        let record = FrameRecord(frame: 2, ramChecksum: 0xAA, imageChecksum: 0, audioChecksum: 0x0100)
+        let record = FrameRecord(frame: 2, ramChecksum: 0xAA, vramChecksum: 0x0807_0605_0403_02BB, audioChecksum: 0x0100)
         let url = try write([.frame(record)], header: TraceHeader(granularity: .frame), in: sandbox)
         let bytes = [UInt8](try Data(contentsOf: url))
         #expect(bytes.count == 16 + 1 + 32)
         #expect(Array(bytes[0..<8]) == [0x49, 0x53, 0x54, 0x52, 0x01, 0x00, 0x02, 0x00])
         #expect(Array(bytes[16..<33]) == [0x03, 0x02, 0, 0, 0, 0, 0, 0, 0, 0xAA, 0, 0, 0, 0, 0, 0, 0])
+        #expect(Array(bytes[33..<41]) == [0xBB, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08]) // VRAM's, at offset 16
         #expect(Array(bytes[41..<49]) == [0x00, 0x01, 0, 0, 0, 0, 0, 0])
     }
 
@@ -76,7 +78,7 @@ import Testing
 
     @Test func aTruncatedRecordIsAnErrorNamingItsOffset() throws {
         let sandbox = try Sandbox()
-        let url = try write([.frame(FrameRecord(frame: 0, ramChecksum: 1, imageChecksum: 2, audioChecksum: 3))], header: TraceHeader(granularity: .frame), in: sandbox)
+        let url = try write([.frame(FrameRecord(frame: 0, ramChecksum: 1, vramChecksum: 2, audioChecksum: 3))], header: TraceHeader(granularity: .frame), in: sandbox)
         var bytes = try Data(contentsOf: url)
         bytes.removeLast()
         try bytes.write(to: url)
@@ -101,3 +103,4 @@ import Testing
         #expect(throws: TraceError.unknownRecord(tag: 0x7F, offset: 16)) { try reader.next() }
     }
 }
+#endif

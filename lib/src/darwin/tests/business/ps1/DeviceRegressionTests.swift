@@ -27,12 +27,14 @@ import Testing
     @Test func anInterlacedNTSCFieldIs262AndAHalfLines() throws {
         let machine = makeMachine()
         try machine.bus.store32(0x1F80_1814, 0x0800_0024) // 480 lines, interlaced
+        machine.runFrame() // the first field's blank, at line 255 (`theVerticalBlankAndTheFrameComeAtGP1h07sY2`)
+        let first = machine.cycles
         for _ in 0..<10 { machine.runFrame() }
         // psx-spx: 262.5 lines a field, at the NTSC video clock, 59.940 Hz (within its 3412.5 cycles a
         // line against the 3413 it also gives).
         let expected = 5 * 525 * 3413 * 33_868_800 / 53_693_175
-        #expect(abs(Int(machine.cycles) - expected) < 200)
-        let rate = 33_868_800 * 10 / Double(machine.cycles)
+        #expect(abs(Int(machine.cycles - first) - expected) < 200)
+        let rate = 33_868_800 * 10 / Double(machine.cycles - first)
         #expect(abs(rate - 59.940) < 0.02)
     }
 
@@ -289,7 +291,7 @@ import Testing
 /// Expansion 2's TTY, which a guest can write without end.
 @Suite struct TTYRegressionTests {
     @Test func theTTYKeepsItsMostRecentMegabyte() {
-        let machine = makeMachine()
+        let machine = enablingTheInstructionCache(makeMachine()) // the loop's 5 cycles a byte
         let total = Expansion2.ttyCapacity + 300
         machine.load(makeEXE([
             MIPS.lui(t0, 0x1F80), MIPS.ori(s0, zero, 0),

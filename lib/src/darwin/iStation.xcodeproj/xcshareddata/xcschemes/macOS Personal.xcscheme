@@ -73,6 +73,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "DataLibraryTests"
+               BuildableName = "DataLibraryTests"
+               BlueprintName = "DataLibraryTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "DataTracingTests"
                BuildableName = "DataTracingTests"
                BlueprintName = "DataTracingTests"
@@ -103,6 +113,16 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "BusinessSessionTests"
+               BuildableName = "BusinessSessionTests"
+               BlueprintName = "BusinessSessionTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "PresentationStylesTests"
                BuildableName = "PresentationStylesTests"
                BlueprintName = "PresentationStylesTests"
@@ -123,9 +143,59 @@
             skipped = "NO">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "PresentationBIOSTests"
+               BuildableName = "PresentationBIOSTests"
+               BlueprintName = "PresentationBIOSTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "PresentationLibraryTests"
+               BuildableName = "PresentationLibraryTests"
+               BlueprintName = "PresentationLibraryTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "PresentationAcknowledgementsTests"
                BuildableName = "PresentationAcknowledgementsTests"
                BlueprintName = "PresentationAcknowledgementsTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "PresentationSettingsTests"
+               BuildableName = "PresentationSettingsTests"
+               BlueprintName = "PresentationSettingsTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "PresentationShortcutsTests"
+               BuildableName = "PresentationShortcutsTests"
+               BlueprintName = "PresentationShortcutsTests"
+               ReferencedContainer = "container:">
+            </BuildableReference>
+         </TestableReference>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "PresentationToolsTests"
+               BuildableName = "PresentationToolsTests"
+               BlueprintName = "PresentationToolsTests"
                ReferencedContainer = "container:">
             </BuildableReference>
          </TestableReference>

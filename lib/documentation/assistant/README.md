@@ -4,4 +4,4 @@ How to work on each application: its CLAUDE.md first, then SPEC, ROADMAP, MILEST
 
 | Folder | Application |
 |---|---|
-| [`darwin/`](darwin/CLAUDE.md) | **The Apple apps**, macOS (PS1 and PS2) and iOS (PS1), one Swift codebase; an item or note for one OS sits in its subfolder, `macos/` or `ios/` |
+| [`darwin/`](darwin/CLAUDE.md) | **The Apple apps**, macOS (PS1 and PS2) and iOS (PS1), one Swift codebase; a note for one OS sits in its subfolder, `macos/` or `ios/` (the work queue is Jira: see [`backlog/README.md`](../backlog/README.md)) |

@@ -1,6 +1,6 @@
 # ADR 0016 — Every app has an App Store routine and a personal routine; the library app is retired
 
-**Status:** Accepted · **Date:** 2026-11-07 · Supersedes [ADR 0007](backwards-compatibility.md) for the retired library file
+**Status:** Superseded by [ADR 0026](two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) (2026-11-28): §2 amended, TraceKit's own sources compiling under `PERSONAL_BUILD || TRACEKIT`, `TRACEKIT` passed only by a tool's or a test run's release build, so the App Store routine's binaries carry no TraceKit though `EmuKit` links it; the rule otherwise carries · **Date:** 2026-11-07 · Supersedes [ADR 0007](backwards-compatibility.md) for the retired library file
 
 ## Context
 
@@ -26,4 +26,4 @@ The repository today: one Swift package (`lib/src/darwin/Package.swift`) whose m
 
 ## Enforcement
 
-Enforced since v0.0.1's item 3b (2026-11-07, [Milestone F](../../assistant/darwin/MILESTONES.md#milestone-f--the-skeleton-and-both-build-routines)): `ArchitectureTests/ProjectRulesTests.swift` — `toolsArePersonalOnly` fails on an import of a tool module (`DataTracing`) outside `#if PERSONAL_BUILD`, or a `Debug/` file that doesn't open with it, in the package or the apps; `appStoreEntitlementsAreClean` fails on `allow-unsigned-executable-memory` or `get-task-allow` (either spelling) in any `AppStore.entitlements`, and on an app without both routines' entitlements. Each verified against a planted violation, 2026-11-07. The App Store xcconfig sets `CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO` so local signing adds nothing. §5 by the tests each persisted format gets when it is introduced.
+Enforced since v0.0.1's item 3b (2026-11-07, [Milestone F](../../assistant/darwin/MILESTONES.md#milestone-f--the-skeleton-and-both-build-routines)): `ArchitectureTests/ProjectRulesTests.swift` — `toolsArePersonalOnly` fails on an import of a tool module (`DataTracing`) outside `#if PERSONAL_BUILD`, or a `Debug/` file that doesn't open with it (since v0.1.0's 5e, that it doesn't hold whole, from the file's first line of code to its last), in the package or the apps; `appStoreEntitlementsAreClean` fails on `allow-unsigned-executable-memory` or `get-task-allow` (either spelling) in any `AppStore.entitlements`, and on an app without both routines' entitlements. Each verified against a planted violation, 2026-11-07. The App Store xcconfig sets `CODE_SIGN_INJECT_BASE_ENTITLEMENTS = NO` so local signing adds nothing. §5 by the tests each persisted format gets when it is introduced.

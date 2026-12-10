@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // SPDX-FileCopyrightText: 2026 iStation contributors
 
+#if PERSONAL_BUILD || TRACEKIT
 /// One executed instruction, written after it completes — including any exception it raised
 /// (reference/trace-formats.md). 24 bytes after its tag.
 public struct InstructionRecord: Equatable, Sendable {
@@ -60,3 +61,4 @@ public struct FullStateRecord: Equatable, Sendable {
     static let tag: UInt8 = 0x02
     static let payloadSize = 160
 }
+#endif

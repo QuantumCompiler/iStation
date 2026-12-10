@@ -57,7 +57,7 @@ Every Presentation module, `styles` included, is its own SwiftPM library target,
 
 - a file under `Views/` or `Components/` that declares a view — a line opening `struct …: View` or `public struct …: View`, `View` first among its conformances — and has no named `#Preview("…")`;
 - a file that contains `#Preview` and no `#if DEBUG`;
-- a file under `Previews/` whose first line that is neither empty nor a `//` comment isn't `#if DEBUG`.
+- a file under `Previews/` whose first line that is neither empty nor a `//` comment isn't `#if DEBUG` — or, in a `Debug/`, whose files open with `#if PERSONAL_BUILD`, whose first two such lines aren't `#if PERSONAL_BUILD` then `#if DEBUG` (since v0.1.0 item 5f, 2026-11-28, for `tools`' `Debug/Previews/`; planted by `thePreviewsCheckCatchesItsViolations`).
 
 Each was seen to fail on a planted violation on 2026-10-31 ([Milestone A](../../assistant/darwin/MILESTONES.md#milestone-a--the-construction)); the comment-line skip dates from 2026-11-07. `ProjectRulesTests.noRealHome` fails on `homeDirectoryForCurrentUser`, `NSHomeDirectory`, `applicationSupportDirectory` or `FileManager.default.urls(for` in any Swift file under `source/` — preview code included — or under `tests/` outside `tests/architecture/`; `ProjectRulesTests.nothingSpawnsProcesses` on `Process(`, `posix_spawn`, `NSTask`, `dlopen(` or C's `system(` in any Swift file under `source/` or `apps/`.
 

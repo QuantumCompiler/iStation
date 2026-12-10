@@ -53,9 +53,11 @@ public struct MemoryControl: Sendable {
         public subscript(width: Int) -> Int { width == 1 ? byte : width == 2 ? halfword : word }
     }
 
-    // The regions no delay register governs, from the hardware log: RAM about 5 cycles a load at every
-    // width, the scratchpad 1, the I/O ports 3, the cache control register 1 or 2.
-    public static let ram = AccessTimes(byte: 5, halfword: 5, word: 5)
+    // The regions no delay register governs: RAM 7 cycles a load at every width — psx-spx's 6-cycle
+    // access and the load's own, as SwanStation's recorded RAM shows too (8d, 2026-11-30); the hardware
+    // log's 5 is listed as a gap — and, from the hardware log, the scratchpad 1, the I/O ports 3, the
+    // cache control register 1 or 2.
+    public static let ram = AccessTimes(byte: 7, halfword: 7, word: 7)
     public static let scratchpad = AccessTimes(byte: 1, halfword: 1, word: 1)
     public static let io = AccessTimes(byte: 3, halfword: 3, word: 3)
     public static let cacheControlTimes = AccessTimes(byte: 1, halfword: 2, word: 2)

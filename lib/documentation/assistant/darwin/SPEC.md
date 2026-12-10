@@ -1,6 +1,6 @@
 # iStation — Spec
 
-The product spec: what iStation is, what it is for, and the principles that shape it. The plan is in [ROADMAP.md](ROADMAP.md); the work queue is [`backlog/`](../../backlog/darwin/README.md); shipped work is in [MILESTONES.md](MILESTONES.md).
+The product spec: what iStation is, what it is for, and the principles that shape it. The plan is in [ROADMAP.md](ROADMAP.md); the work queue is Jira, the space `IST` ([`backlog/README.md`](../../backlog/README.md)); shipped work is in [MILESTONES.md](MILESTONES.md).
 
 *Source: the user's design documents of 2026-10-26 (a launcher for DuckStation, PCSX2 and RPCS3), carried into this home at construction, 2026-10-31. **Re-envisioned 2026-11-07 (the user's call)** by the brief "PS1 and PS2 emulators in Swift (App Store-eligible)", which replaces the same day's earlier plan to port GPL emulators. Today's library app is retired (the user's call). The evidence and decisions are in [Milestone D](MILESTONES.md#milestone-d--the-app-store-re-vision).*
 
@@ -18,7 +18,7 @@ Foundational choices (the user's brief, 2026-11-07, unless marked):
 
 1. **Swift ports of permissive references.** Shipped code derives only from permissively licensed sources: PS1 from [ProjectPSX](https://github.com/BluestormDNA/ProjectPSX) (MIT, C#), PS2 from [Play!](https://github.com/jpd002/Play-) (BSD, C++) and its own libraries. Putting GPL code on the App Store is legally contested, and the project doesn't own the copyright needed to grant an exception ([ADR 0013](../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md)).
 2. **GPL emulators are black-box oracles.** SwanStation (PS1) and PCSX2 (PS2) are run unmodified and their guest-visible behaviour — guest CPU registers, guest memory, VRAM, audio — is recorded and compared. Their source is never opened, read or copied.
-3. **App Store-eligible, with two build routines per app**: an App Store release build (sandboxed, no debug tooling) and a personal build with debugging and tracing tools that is never distributed ([ADR 0016](../../adrs/darwin/two-build-routines-and-a-fresh-start.md)).
+3. **App Store-eligible, with two build routines per app**: an App Store release build (sandboxed, no debug tooling) and a personal build with debugging and tracing tools that is never distributed ([ADR 0026](../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md)).
 4. **iStation's own code is MIT** (the user's call); the code derived from ProjectPSX and Play! keeps their MIT and BSD notices, in the source and in each app's acknowledgements screen ([ADR 0014](../../adrs/darwin/own-code-is-mit-and-derived-code-keeps-its-notice.md)).
 5. **Apple Silicon and iOS.** The macOS app plays PS1 and PS2 on Apple Silicon; the iOS app plays PS1. Code generators emit AArch64 only; Intel Macs aren't supported.
 6. **Interpreter first, accuracy first.** Each CPU gets an interpreter before any code generator, and each GPU its software rasterizer before a Metal renderer.
@@ -65,7 +65,7 @@ And at construction (2026-10-31), still standing: the four-layer architecture wi
 
 ### Build routines
 
-*(2026-11-07, the user's brief; [ADR 0016](../../adrs/darwin/two-build-routines-and-a-fresh-start.md).)*
+*(2026-11-07, the user's brief; [ADR 0026](../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md).)*
 
 | | App Store release | Personal / developer |
 |---|---|---|
@@ -105,11 +105,11 @@ On the Mac App Store and the iOS App Store, eligible under App Review Guidelines
 
 ## Principles
 
-- **Layered, and the law is mechanical.** Four layers, dependencies pointing down, enforced by a check — see [ADR 0018](../../adrs/darwin/four-layers-dependencies-point-down.md).
+- **Layered, and the law is mechanical.** Four layers, dependencies pointing down, enforced by a check — see [ADR 0024](../../adrs/darwin/four-layers-and-business-holds-the-session.md).
 - **The oracle decides.** A ported subsystem is right when its guest-visible behaviour matches the oracle's; the first divergence is the bug.
 - **Provenance stays clean and visible.** Every ported file names the permissive file it comes from and keeps its notice; nothing is learned from a GPL emulator's code, and a session that has read one writes no core code ([ADR 0013](../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md)).
 - **Release builds carry no tools.** Anything for debugging or tracing compiles only into personal builds.
-- **The user's data is theirs.** Settings and memory cards written by an older version keep loading ([ADR 0016](../../adrs/darwin/two-build-routines-and-a-fresh-start.md), carrying ADR 0007's rule).
+- **The user's data is theirs.** Settings and memory cards written by an older version keep loading ([ADR 0026](../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md), carrying ADR 0007's rule).
 - **The first milestone matters most.** Until the Swift R3000A boots the BIOS, passes ps1-tests' CPU tests against their hardware logs up to known gaps and agrees with ProjectPSX instruction by instruction, nothing else in a core is worth building. *Revised 2026-11-14 (the user's call): the boot's frame-by-frame match with SwanStation's guest RAM moved to v0.1.0, which builds the GPU it waits on.*
 
 ## Success criteria

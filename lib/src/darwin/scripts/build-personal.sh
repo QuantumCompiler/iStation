@@ -1,5 +1,5 @@
 #!/bin/bash
-# The personal routine (ADR 0016): builds one app in its Debug configuration — PERSONAL_BUILD,
+# The personal routine (ADR 0026): builds one app in its Debug configuration — PERSONAL_BUILD,
 # get-task-allow, JIT on macOS — into lib/src/darwin/build/DerivedData. Never distributed. Its front is
 # scripts/build.sh personal, which first writes MARKETING_VERSION from lib/release/VERSION.
 #
