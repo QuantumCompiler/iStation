@@ -13,5 +13,6 @@
 **Enforced by:** one SwiftPM target per module, generated from the module map in `lib/src/darwin/Package.swift`, and `ArchitectureTests` (`lib/src/darwin/tests/architecture/`), run by `swift test`.
 
 **Changing this layer:** a new place is a module `source/presentation/<place>/` with `Views/` and `ViewModels/`, its `Module(.presentation, "<Name>", uses: […])` row in `Package.swift` and its place in the `EmuKit` product, its tests in `tests/presentation/<place>/` (and in the `macOS Personal` scheme), its own shared scheme (ADR 0017), its view-model built by the apps, a preview for every view it draws, and its name on this card's Modules line and in [ADR 0002](../../../../documentation/adrs/darwin/module-map.md)'s table.
+- Work on this layer is taken from the Jira queue (space `IST`, via the Atlassian MCP server) as the [queue page](../../../../documentation/backlog/README.md) says; an item is named by its key (`IST-<n>`).
 
 **Depth:** [the ADRs](../../../../documentation/adrs/darwin/README.md) · [CLAUDE.md](../../../../documentation/assistant/darwin/CLAUDE.md) · [DEVELOPER.md](../../../../documentation/assistant/darwin/DEVELOPER.md).

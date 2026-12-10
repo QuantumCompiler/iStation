@@ -1,6 +1,6 @@
 # iStation — Spec
 
-The product spec: what iStation is, what it is for, and the principles that shape it. The plan is in [ROADMAP.md](ROADMAP.md); the work queue is [`backlog/`](../../backlog/darwin/README.md); shipped work is in [MILESTONES.md](MILESTONES.md).
+The product spec: what iStation is, what it is for, and the principles that shape it. The plan is in [ROADMAP.md](ROADMAP.md); the work queue is Jira, the space `IST` ([`backlog/README.md`](../../backlog/README.md)); shipped work is in [MILESTONES.md](MILESTONES.md).
 
 *Source: the user's design documents of 2026-10-26 (a launcher for DuckStation, PCSX2 and RPCS3), carried into this home at construction, 2026-10-31. **Re-envisioned 2026-11-07 (the user's call)** by the brief "PS1 and PS2 emulators in Swift (App Store-eligible)", which replaces the same day's earlier plan to port GPL emulators. Today's library app is retired (the user's call). The evidence and decisions are in [Milestone D](MILESTONES.md#milestone-d--the-app-store-re-vision).*
 

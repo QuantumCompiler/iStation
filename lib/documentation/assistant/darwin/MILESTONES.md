@@ -1,6 +1,6 @@
 # iStation — Milestones
 
-The detailed record of finished work: what shipped, how it was built, the trade-offs taken and how it was verified. Pending work lives in [`backlog/`](../../backlog/darwin/README.md); this file holds finished work only.
+The detailed record of finished work: what shipped, how it was built, the trade-offs taken and how it was verified. Pending work lives in Jira, the space `IST` ([the queue page](../../backlog/README.md)); this file holds finished work only.
 
 ## Milestone A — The construction
 
@@ -2141,3 +2141,20 @@ Decided by the hardware (2026-11-14, ps1-tests' `cop` and its `psx.log`, recorde
 - **Isolated stores:**
   - Without TAG, an isolated store invalidates its line, as SwanStation's recorded RAM shows.
   - A TAG write applies whether or not IS1 is set.
+
+## Milestone AG — The work queue moves to Jira
+
+**Goal.** The backlog moved to Jira (the user's call, 2026-12-10), bringing iStation up to the project-construction spec of that day: the work queue is the Jira space `IST`, reached with the Atlassian MCP server, the only authority on what is pending, ready, blocked and in what order; the repository keeps one page about it, [`backlog/README.md`](../../backlog/README.md), and no document restates a status, a gate or a build order.
+
+**Built** (2026-12-09 to 2026-12-10):
+
+- **The migration** (2026-12-09, read back 2026-12-10): the 19 pending items became [IST-4](https://quantumcompiler.atlassian.net/browse/IST-4)…[IST-22](https://quantumcompiler.atlassian.net/browse/IST-22) under the release epics [IST-1](https://quantumcompiler.atlassian.net/browse/IST-1) (v0.2.0, 11 items), [IST-2](https://quantumcompiler.atlassian.net/browse/IST-2) (v0.3.0, 6) and [IST-3](https://quantumcompiler.atlassian.net/browse/IST-3) (v0.4.0, 2), beside the standing maintenance epic [IST-23](https://quantumcompiler.atlassian.net/browse/IST-23) (`Maintenance: App`). Each issue carries `queue-darwin`, its `fix-v<x.y.z>`, `macos` or `ios` where it is one OS's, `needs-decision` or `split-first` where its ticket said so, and its old id as `backlog-<old-id>` — the label that finds an id this file cites. Descriptions are HTML in the ticket format's coloured panels.
+- **The markdown retired:** the ticket files, the per-application index and the backlog overview deleted (history keeps them, e.g. at [e9477ca](https://github.com/QuantumCompiler/iStation/tree/e9477ca/lib/documentation/backlog)); `backlog/README.md` is now the queue page.
+- **The docs repointed:** the router, the contributor guide, [ROADMAP](ROADMAP.md) (each pending line names its Jira key, its old id in parentheses), [SPEC](SPEC.md), this file's intro, the ADR and design indexes and the Contract page's gaps.
+- **The 13 lifecycle skills** rewritten to their Jira contracts: claim first, the ship flow's comment and Done, descriptions rebuilt whole as HTML.
+- **The validator replaced:** `lib/scripts/validate_docs.py` is the project-construction skill's, which checks the Jira scheme (the queue page, its six sections, nothing else under `backlog/`) and every relative link; `lib/scripts/cicd.sh` runs it with `--repo`.
+
+**Decisions consumed:**
+
+- The queue is Jira, space `IST`, and only Jira (the user's call, 2026-12-10).
+- Shipped history keeps its old ids as written; the `backlog-<old-id>` label finds them.

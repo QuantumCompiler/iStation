@@ -1,8 +1,8 @@
 # iStation — Roadmap
 
-How we work: features are discussed in chat, written up here (and in [SPEC.md](SPEC.md)), given their own document in [`backlog/`](../../backlog/darwin/README.md) when specced, built straight from that document, and recorded in [MILESTONES.md](MILESTONES.md).
+How we work: features are discussed in chat, written up here (and in [SPEC.md](SPEC.md)), given their own Jira issue when specced, built straight from that issue's description, and recorded in [MILESTONES.md](MILESTONES.md). The work queue is Jira, the space `IST`, and only Jira ([`backlog/README.md`](../../backlog/README.md); the user's call, 2026-12-10): a pending item is named here by its Jira key, and this file carries no status, gate or build order of pending items.
 
-**Version scheme:** one version per phase (the user's call, 2026-10-31), re-planned 2026-11-07 with the App Store brief — v0.0.1 JIT verified, both build routines, the R3000A boots the BIOS; v0.1.0 the first picture; v0.2.0 PS1 games boot; v0.3.0 Metal, audio and input; v0.4.0 the iOS app; v1.0.0 the PS1 release on the App Stores; v2.x PS2; patches `v0.x.y` between. Each release is built on its own branch and merged into `stable`, tagged, when its backlog table empties. No dates: this is a personal project.
+**Version scheme:** one version per phase (the user's call, 2026-10-31), re-planned 2026-11-07 with the App Store brief — v0.0.1 JIT verified, both build routines, the R3000A boots the BIOS; v0.1.0 the first picture; v0.2.0 PS1 games boot; v0.3.0 Metal, audio and input; v0.4.0 the iOS app; v1.0.0 the PS1 release on the App Stores; v2.x PS2; patches `v0.x.y` between. Each release is built on its own branch and merged into `stable`, tagged, when its epic in Jira has nothing left to do (v0.2.0 is [IST-1](https://quantumcompiler.atlassian.net/browse/IST-1), v0.3.0 [IST-2](https://quantumcompiler.atlassian.net/browse/IST-2), v0.4.0 [IST-3](https://quantumcompiler.atlassian.net/browse/IST-3); upkeep sits under the maintenance epic [IST-23](https://quantumcompiler.atlassian.net/browse/IST-23)). No dates: this is a personal project.
 
 **Re-planned 2026-11-07.** The user re-envisioned iStation twice that day: first as Swift ports of GPL emulators (track 2, cancelled), then — the plan that stands — as two App Store-eligible apps ported from permissively licensed references, with GPL emulators as black-box oracles ([SPEC.md](SPEC.md), [ADR 0013](../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md), [Milestone D](MILESTONES.md#milestone-d--the-app-store-re-vision)). The library app and its launcher are retired (the user's call), and with them the launcher roadmap, the first-boot gate (1a), A1 and the Maintenance items M1 and M2.
 
@@ -49,24 +49,24 @@ Then the repository takes the layout and procedure of the user's Apogee reposito
 
 ### v0.2.0 — PS1 games boot
 
-- [ ] The CD-ROM drive and disc images, its timing fixed against psx-spx, test suites and SwanStation's recorded behaviour (ProjectPSX's known weak spot): its document is [6d](../../backlog/darwin/v0.2.0/interface-discs.md)'s split; playing discs ([5i](../../backlog/darwin/v0.2.0/playing-discs.md))
-- [ ] The GTE, SPU and MDEC (MDEC timing fixed the same way); the SPU's document is [6i](../../backlog/darwin/v0.3.0/interface-sound.md)'s split
-- [ ] Pads and memory cards, through the GameController framework: pads on both ports, Bluetooth or USB ([6e](../../backlog/darwin/v0.2.0/interface-pads.md)), Controllers ([5j](../../backlog/darwin/v0.2.0/controllers-settings.md)), memory cards ([6f](../../backlog/darwin/v0.2.0/interface-memory-cards.md), [5k](../../backlog/darwin/v0.2.0/memory-cards-pane.md))
-- [ ] Discs read in the library: the readers in a product ([6c](../../backlog/darwin/v0.2.0/interface-disc-readers.md)), console, serial and PS2 refused ([5h](../../backlog/darwin/v0.2.0/library-reads-discs.md)). BIOS and game import through the file picker moved to v0.1.0 (5c, 5d; the user's call, 2026-11-21)
-- [ ] Save states, versioned ([ADR 0026](../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) §5): [6g](../../backlog/darwin/v0.2.0/interface-save-states.md), [5l](../../backlog/darwin/v0.2.0/save-states-sheet.md)
-- [ ] The video standard, PAL or NTSC, paced and shown ([6h](../../backlog/darwin/v0.2.0/interface-video-standard.md))
+- [ ] The CD-ROM drive and disc images, its timing fixed against psx-spx, test suites and SwanStation's recorded behaviour (ProjectPSX's known weak spot): its issue is [IST-11](https://quantumcompiler.atlassian.net/browse/IST-11) (6d); playing discs ([IST-14](https://quantumcompiler.atlassian.net/browse/IST-14) (5i))
+- [ ] The GTE, SPU and MDEC (MDEC timing fixed the same way); the SPU's issue is [IST-16](https://quantumcompiler.atlassian.net/browse/IST-16) (6i)
+- [ ] Pads and memory cards, through the GameController framework: pads on both ports, Bluetooth or USB ([IST-19](https://quantumcompiler.atlassian.net/browse/IST-19) (6e)), Controllers ([IST-21](https://quantumcompiler.atlassian.net/browse/IST-21) (5j)), memory cards ([IST-22](https://quantumcompiler.atlassian.net/browse/IST-22) (6f), [IST-5](https://quantumcompiler.atlassian.net/browse/IST-5) (5k))
+- [ ] Discs read in the library: the readers in a product ([IST-6](https://quantumcompiler.atlassian.net/browse/IST-6) (6c)), console, serial and PS2 refused ([IST-8](https://quantumcompiler.atlassian.net/browse/IST-8) (5h)). BIOS and game import through the file picker moved to v0.1.0 (5c, 5d; the user's call, 2026-11-21)
+- [ ] Save states, versioned ([ADR 0026](../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) §5): [IST-7](https://quantumcompiler.atlassian.net/browse/IST-7) (6g), [IST-10](https://quantumcompiler.atlassian.net/browse/IST-10) (5l)
+- [ ] The video standard, PAL or NTSC, paced and shown ([IST-13](https://quantumcompiler.atlassian.net/browse/IST-13) (6h))
 - [ ] Gate: a PS1 game the user owns boots and plays in the macOS app (the user's run)
 
 ### v0.3.0 — Metal, audio and input
 
-- [ ] A Metal renderer, checked against the software rasterizer; choosing it ([6j](../../backlog/darwin/v0.3.0/interface-renderer-choice.md))
-- [ ] Audio through Core Audio / AVAudioEngine ([6i](../../backlog/darwin/v0.3.0/interface-sound.md)), Settings › Audio ([5m](../../backlog/darwin/v0.3.0/audio-settings.md))
-- [ ] The DualShock, from the controller spike of 2026-11-22 (a DualSense over Bluetooth worked under the App Store sandbox with no new entitlement): the analog pad ([7a](../../backlog/darwin/v0.3.0/dualshock-analog-pad.md)), rumble ([7b](../../backlog/darwin/v0.3.0/dualshock-rumble.md)), and per-port settings with player 2 ([7c](../../backlog/darwin/v0.3.0/controllers-pad-type-rumble-and-player-two.md))
+- [ ] A Metal renderer, checked against the software rasterizer; choosing it ([IST-4](https://quantumcompiler.atlassian.net/browse/IST-4) (6j))
+- [ ] Audio through Core Audio / AVAudioEngine ([IST-16](https://quantumcompiler.atlassian.net/browse/IST-16) (6i)), Settings › Audio ([IST-18](https://quantumcompiler.atlassian.net/browse/IST-18) (5m))
+- [ ] The DualShock, from the controller spike of 2026-11-22 (a DualSense over Bluetooth worked under the App Store sandbox with no new entitlement): the analog pad ([IST-9](https://quantumcompiler.atlassian.net/browse/IST-9) (7a)), rumble ([IST-12](https://quantumcompiler.atlassian.net/browse/IST-12) (7b)), and per-port settings with player 2 ([IST-15](https://quantumcompiler.atlassian.net/browse/IST-15) (7c))
 - [ ] Gate: PS1 games run at full speed on Apple Silicon with Metal, sound and a controller
 
 ### v0.4.0 — The iOS app
 
-- [ ] The iOS app target playing PS1, interpreter only: first run, library and settings ([5n](../../backlog/darwin/ios/v0.4.0/iphone-library-and-settings.md)), the player ([5o](../../backlog/darwin/ios/v0.4.0/iphone-player.md))
+- [ ] The iOS app target playing PS1, interpreter only: first run, library and settings ([IST-17](https://quantumcompiler.atlassian.net/browse/IST-17) (5n)), the player ([IST-20](https://quantumcompiler.atlassian.net/browse/IST-20) (5o))
 - [ ] Gate: a PS1 game plays on an iPhone or iPad
 
 ### v1.0.0 — Release: PS1 on the App Stores
@@ -88,6 +88,7 @@ Then the repository takes the layout and procedure of the user's Apogee reposito
 
 - [x] **Provenance headers and notices** — gates the first ported module ([Milestone H](MILESTONES.md#milestone-h--provenance-headers-and-notices))
 - [x] **Brought up to the project-construction spec, 2026-11-29** (the user's call): every backlog item a ticket (`IST-<id>`, its header restating its index row), the [backlog overview](../../backlog/README.md) with Being built now and the build order, an item taken marked in three places, the 13 skills to their contracts, and `lib/scripts/validate_docs.py` checking ticket headers and the overview
+- [x] **The work queue moved to Jira** (space `IST`, the user's call, 2026-12-10): the 19 pending items migrated as [IST-4](https://quantumcompiler.atlassian.net/browse/IST-4)…[IST-22](https://quantumcompiler.atlassian.net/browse/IST-22) under the release epics IST-1/2/3 and the maintenance epic IST-23, the markdown tickets, indexes and overview deleted (the old id is each issue's `backlog-<old-id>` label), and the docs, the 13 lifecycle skills and the validator repointed; brought up to the project-construction spec, 2026-12-10 ([the queue page](../../backlog/README.md))
 
 ## Maintenance
 

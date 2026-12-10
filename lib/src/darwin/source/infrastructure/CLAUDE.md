@@ -11,5 +11,6 @@
 **Changing this layer:**
 - A new module: its directory `source/infrastructure/<module>/`, its `Module(.infrastructure, "<Name>")` row in `Package.swift`, its tests in `tests/infrastructure/<module>/` (and in the `macOS Personal` scheme of `lib/src/darwin/iStation.xcodeproj`), its name on this card and in [ADR 0002](../../../../documentation/adrs/darwin/module-map.md)'s table — in the same change.
 - A new OS mechanism enters behind a protocol, so the layers above test over fakes and never touch the real system.
+- Work on this layer is taken from the Jira queue (space `IST`, via the Atlassian MCP server) as the [queue page](../../../../documentation/backlog/README.md) says; an item is named by its key (`IST-<n>`).
 
 **Depth:** [the ADRs](../../../../documentation/adrs/darwin/README.md) · [CLAUDE.md](../../../../documentation/assistant/darwin/CLAUDE.md) · [DEVELOPER.md](../../../../documentation/assistant/darwin/DEVELOPER.md).

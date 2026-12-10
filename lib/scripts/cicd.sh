@@ -55,6 +55,6 @@ if [ "$app" = darwin ]; then
 fi
 if [ "$docs" = 1 ]; then
     step "the docs validator"
-    python3 "$root/lib/scripts/validate_docs.py" "$root/lib/documentation"
+    python3 "$root/lib/scripts/validate_docs.py" --repo "$root" "$root/lib/documentation"
 fi
 step "cicd.sh: done"

@@ -13,15 +13,16 @@ LICENSE · LICENSES/            iStation's MIT licence; MIT.txt and BSD-2-Clause
 .claude/                       settings.json (Superpowers; worktree.baseRef: head) · skills/: the 13 istation-* lifecycle skills
 .gitignore                     build output and .build/, Local.xcconfig, .superpowers/, .claude/worktrees/, .claude/settings.local.json
 lib/
-  documentation/               by kind, then platform: CLAUDE.md (the router); assistant/ backlog/ adrs/ reference/,
-                               each a README.md and darwin/ (this application), with macos/ and ios/ beneath
+  documentation/               by kind, then platform: CLAUDE.md (the router); assistant/ adrs/ reference/ design/,
+                               each a README.md and darwin/ (this application), with macos/ and ios/ beneath;
+                               backlog/README.md alone, the queue page (the work queue is Jira, the space IST)
   release/VERSION              the release, and the only thing that names one; the apps' version follows it
   scripts/
     cicd.sh                    the one build path, a developer's and CI's: --app darwin, --test, --docs, --all
     changed.sh                 what each pipeline is built from, and whether it changed since the latest release
     pr-ci.sh                   rehearses a pull request's CI run on the test merge into stable
     required-checks.py         proposes stable's required checks from a pull request's passing jobs (--apply: yours)
-    validate_docs.py           the docs validator (each application's backlog index ↔ documents, every link)
+    validate_docs.py           the docs validator (every relative link; the queue page's six sections, nothing else in backlog/)
     version-check.sh           CI's `version bump`: what merging into stable publishes, and whether VERSION allows it
     release-from-pr.sh         CI's `tag and release`: tags a merged pull request's commit v<VERSION>, publishes its source
     latest-release.sh          the newest published release's tag and commit
@@ -97,7 +98,7 @@ From `lib/src/darwin/` unless noted.
 | Everything CI runs, the one build path (repo root) | `lib/scripts/cicd.sh --all` (or `--app darwin`, `--test`, `--docs`) |
 | Rehearse a pull request's CI run (repo root) | `lib/scripts/pr-ci.sh` (`--uncommitted` to include what isn't committed) |
 | Has the apps' source changed since the latest release? (repo root) | `lib/scripts/changed.sh darwin <from> HEAD` |
-| Docs validator (repo root) | `python3 lib/scripts/validate_docs.py lib/documentation` |
+| Docs validator (repo root): every relative link, and the queue page's six sections with nothing else under `backlog/` | `python3 lib/scripts/validate_docs.py --repo . lib/documentation` |
 | What merging into stable would publish (repo root) | `lib/scripts/version-check.sh` |
 | Rehearse a pull request's release (repo root; `--publish` is CI's) | `lib/scripts/release-from-pr.sh <pr>` |
 | Lint / format | _TODO:_ none chosen |

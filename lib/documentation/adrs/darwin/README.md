@@ -1,6 +1,6 @@
 # Architecture Decision Records — iStation
 
-The standing rules of iStation's architecture, each written once, dated, and kept beside the reasons it exists. An ADR is **append-only history**: a changed decision is a *new* record that names the one it supersedes — never an edit that rewrites the old one. The planning system ([backlog](../../backlog/darwin/README.md), [MILESTONES](../../assistant/darwin/MILESTONES.md)) records *what happened when*; an ADR records *what holds now and why*.
+The standing rules of iStation's architecture, each written once, dated, and kept beside the reasons it exists. An ADR is **append-only history**: a changed decision is a *new* record that names the one it supersedes — never an edit that rewrites the old one. The planning system ([the Jira queue](../../backlog/README.md), [MILESTONES](../../assistant/darwin/MILESTONES.md)) records *what happened when*; an ADR records *what holds now and why*.
 
 **Format.** One file per record, named for the decision alone (`layer-enforcement.md`) — the number lives in the title and this index. Each record carries **Status** (Accepted / Superseded by NNNN), **Date**, **Context** (the evidence that forced the decision), **Decision** (the rule, stated so a change can be judged against it), **Consequences**, and **Enforcement** (where the rule is mechanical — a rule with no teeth is a suggestion).
 

@@ -42,4 +42,4 @@ Context for agents changing the design of the Apple apps. [README.md](README.md)
 2. Open it over the local server (README.md) and click through the flows you touched, with the keyboard as well as the mouse.
 3. Look at screenshots of what you changed in each theme (the App board's Tweaks, or Settings › Appearance) and at the minimum window size (the `library-min` and `player-min` presets).
 4. Verify any row you tag ready against the real backend with a harmless call (a probe package linking `PS1Core` and `EmuKit` by path, `istation-run`'s usage, or the module's tests), and record how in `EVIDENCE` (`html/Contract-Evidence.dc.html`). Anything you couldn't verify is tagged verify.
-5. `python3 lib/scripts/validate_docs.py lib/documentation` from the repository root, since this folder's Markdown is part of the docs.
+5. `python3 lib/scripts/validate_docs.py --repo . lib/documentation` from the repository root, since this folder's Markdown is part of the docs.
