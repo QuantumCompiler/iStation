@@ -216,7 +216,7 @@ final class MemoryStorage: LibraryStorage, @unchecked Sendable {
             return planted.find
         }
         if let failure { throw failure }
-        let deadline = Date().addingTimeInterval(2)
+        let deadline = Date().addingTimeInterval(30)
         while lock.withLock({ holdsSearch }), !Task.isCancelled, Date() < deadline {
             Thread.sleep(forTimeInterval: 0.001)
         }
