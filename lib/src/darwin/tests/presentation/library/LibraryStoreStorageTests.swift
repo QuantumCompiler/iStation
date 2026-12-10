@@ -10,7 +10,7 @@ import Testing
 /// The storage the app hands the library's view-models, over the real `library.json`, kept files and
 /// folder search, inside a `Sandbox`: a scan keeps its games in the file and Scan Again adds none, the
 /// library's changes reach the file, a moved game is found again by its bookmark, and a PS-EXE opens
-/// with the BIOS kept by a real bookmark. Every wait ends after two seconds.
+/// with the BIOS kept by a real bookmark. Every wait ends after thirty seconds.
 @MainActor
 @Suite struct LibraryStoreStorageTests {
     func makeStorage(_ sandbox: Sandbox) -> (LibraryStoreStorage, LibraryStore) {

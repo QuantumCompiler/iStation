@@ -12,7 +12,7 @@ import Testing
 /// tracks of a few bytes, never a disc image — and a library held in memory: the .cue, .iso, .m3u and
 /// .exe files it finds in the folder and its subfolders, one entry for an .m3u and its discs and none for
 /// a .cue's .bin tracks; its steps as the design's boards draw them; Stop mid-way; Scan Again with no
-/// duplicates; and the files that can't be added. Every wait ends after two seconds.
+/// duplicates; and the files that can't be added. Every wait ends after thirty seconds.
 @MainActor
 @Suite struct ScanViewModelTests {
     func makeScan(_ storage: MemoryStorage, sandbox: Sandbox, handed: Handed = Handed()) -> ScanViewModel {

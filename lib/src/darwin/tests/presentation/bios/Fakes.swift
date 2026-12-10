@@ -119,7 +119,7 @@ final class FakeStorage: BIOSStorage, @unchecked Sendable {
     }
 }
 
-/// `FakeStorage` whose whole-file reads wait until the test lets them go — for two seconds at most, so
+/// `FakeStorage` whose whole-file reads wait until the test lets them go — for thirty seconds at most, so
 /// a test that forgets can't hang — so a Stop can land while a file is read.
 final class GatedStorage: BIOSStorage, @unchecked Sendable {
     /// The storage every call goes on to.
@@ -151,7 +151,7 @@ final class GatedStorage: BIOSStorage, @unchecked Sendable {
 
     func bytes(of url: URL) throws -> [UInt8] {
         lock.withLock { waiting += 1 }
-        _ = gate.wait(timeout: .now() + 2)
+        _ = gate.wait(timeout: .now() + 30)
         lock.withLock { waiting -= 1 }
         return try inner.bytes(of: url)
     }
@@ -284,11 +284,16 @@ enum Files {
     static let elsewhere = URL(fileURLWithPath: "/Volumes/Archive/Console/my-console-bios.bin")
 }
 
-/// Waits on the main actor until `condition` holds, for up to two seconds: the view-models hear the
+/// How long a wait lasts before it gives up, so a regression fails instead of hanging. Generous, because
+/// a passing wait returns the moment its condition holds, and a cold CI runner can stall the whole test
+/// process for seconds before any wait looks at its clock (v0.1.0's first CI run, 2026-12-10).
+private let waitBound: Duration = .seconds(30)
+
+/// Waits on the main actor until `condition` holds, for up to thirty seconds: the view-models hear the
 /// session on tasks of their own. True once it holds, false if it never did.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while !condition() {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -296,9 +301,9 @@ func eventually(_ condition: () -> Bool) async -> Bool {
     return true
 }
 
-/// Waits until `session` is followed, for up to two seconds.
+/// Waits until `session` is followed, for up to thirty seconds.
 func followed(_ session: FakePowerSession) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while await !session.isFollowed {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -311,7 +316,7 @@ func followed(_ session: FakePowerSession) async -> Bool {
 func controls(
     of session: FakePowerSession, reach condition: @Sendable ([FakePowerSession.Call]) -> Bool
 ) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while await !condition(session.controls) {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -319,9 +324,9 @@ func controls(
     return true
 }
 
-/// Waits until `session` holds `count` power-ons and stops, for up to two seconds.
+/// Waits until `session` holds `count` power-ons and stops, for up to thirty seconds.
 func holding(_ count: Int, _ session: FakePowerSession) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while await session.heldCount < count {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -329,20 +334,20 @@ func holding(_ count: Int, _ session: FakePowerSession) async -> Bool {
     return true
 }
 
-/// Whether the check has settled — its work and every stop it sent finished — within two seconds:
+/// Whether the check has settled — its work and every stop it sent finished — within thirty seconds:
 /// false, and the test failing instead of hanging, when it never does.
 @MainActor
 func settled(_ check: BIOSCheckViewModel) async -> Bool {
     await finishes { await check.settled() }
 }
 
-/// Whether the pane's last Run the BIOS has finished within two seconds.
+/// Whether the pane's last Run the BIOS has finished within thirty seconds.
 @MainActor
 func settled(_ pane: BIOSPaneViewModel) async -> Bool {
     await finishes { await pane.settled() }
 }
 
-/// Whether `work` finishes within two seconds. It runs on a task of its own, left behind if it never
+/// Whether `work` finishes within thirty seconds. It runs on a task of its own, left behind if it never
 /// finishes, so the waiting can end.
 @MainActor
 private func finishes(_ work: @escaping @MainActor () async -> Void) async -> Bool {

@@ -91,11 +91,16 @@ actor FakeSession: ConsoleSessionControls {
     }
 }
 
-/// Waits on the main actor until `condition` holds, for up to two seconds: the player hears its
+/// How long a wait lasts before it gives up, so a regression fails instead of hanging. Generous, because
+/// a passing wait returns the moment its condition holds, and a cold CI runner can stall the whole test
+/// process for seconds before any wait looks at its clock (v0.1.0's first CI run, 2026-12-10).
+private let waitBound: Duration = .seconds(30)
+
+/// Waits on the main actor until `condition` holds, for up to thirty seconds: the player hears its
 /// session's snapshots on a task of its own. True once it holds, false if it never did.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while !condition() {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))

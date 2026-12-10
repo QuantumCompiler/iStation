@@ -12,7 +12,7 @@ import Testing
 /// scripted console session: its three steps to the hand-off — the session powered on with the BIOS and
 /// the program before the run is handed on, and only once the boot is no longer pending — and every way
 /// it fails: a file that isn't a PS-EXE or can't be found, the BIOS missing, unreadable or of the wrong
-/// size, a BIOS that never reaches its shell. Every wait ends after two seconds.
+/// size, a BIOS that never reaches its shell. Every wait ends after thirty seconds.
 @MainActor
 @Suite struct OpeningViewModelTests {
     func makeOpening(_ storage: MemoryStorage, _ session: FakePowerSession, _ handed: Handed, log: EventLog? = nil) -> OpeningViewModel {

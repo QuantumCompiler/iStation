@@ -14,7 +14,7 @@ import SupportSandbox
 /// order made. A file under `disk`, a `Sandbox`'s folder, is a real one: the search, its records and its
 /// bookmarks are `GameFiles`' and `KeptFile`'s own, so a scan runs over a folder the test built. A test
 /// can hold the search, each record, each resolve or a file's whole read where it is, so a Stop or a
-/// Cancel can land mid-way; a held call lets go after two seconds at most, so a test that forgets can't hang.
+/// Cancel can land mid-way; a held call lets go after thirty seconds at most, so a test that forgets can't hang.
 /// A held record waits suspended, holding no thread, as the previews' does; the synchronous calls, which
 /// the view-models make in detached tasks, wait on theirs.
 // @unchecked: every stored `var` is read and written only under `lock`, and the `let`s are Sendable.
@@ -296,14 +296,14 @@ final class MemoryStorage: LibraryStorage, @unchecked Sendable {
         }
     }
 
-    /// Waits at the gate on this thread until a `letGo()`, for two seconds at most.
+    /// Waits at the gate on this thread until a `letGo()`, for thirty seconds at most.
     private func wait() {
         lock.withLock { waiting += 1 }
         gate.wait()
         lock.withLock { waiting -= 1 }
     }
 
-    /// Waits at the gate, suspended, until a `letGo()`, for two seconds at most.
+    /// Waits at the gate, suspended, until a `letGo()`, for thirty seconds at most.
     private func pass() async {
         lock.withLock { waiting += 1 }
         await gate.pass()
@@ -317,7 +317,7 @@ final class MemoryStorage: LibraryStorage, @unchecked Sendable {
     }
 }
 
-/// The gate `MemoryStorage`'s held calls wait at, each for two seconds at most: a synchronous one on its
+/// The gate `MemoryStorage`'s held calls wait at, each for thirty seconds at most: a synchronous one on its
 /// thread, an asynchronous one suspended, holding none. Each `signal()` lets the call that has waited
 /// longest go on, or, with none waiting, the next to come.
 // @unchecked: `permits` and `waiting` are read and written only under `lock`.
@@ -338,22 +338,22 @@ final class HeldCalls: @unchecked Sendable {
         next?()
     }
 
-    /// Waits on this thread for a `signal()`, two seconds at most.
+    /// Waits on this thread for a `signal()`, thirty seconds at most.
     func wait() {
         let semaphore = DispatchSemaphore(value: 0)
         guard let id = enqueue({ semaphore.signal() }) else { return }
-        if semaphore.wait(timeout: .now() + 2) == .timedOut, !dequeue(id) {
+        if semaphore.wait(timeout: .now() + 30) == .timedOut, !dequeue(id) {
             // Let go as the wait gave up: the signal is on its way.
             semaphore.wait()
         }
     }
 
-    /// Waits suspended for a `signal()`, two seconds at most.
+    /// Waits suspended for a `signal()`, thirty seconds at most.
     func pass() async {
         await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
             guard let id = enqueue({ continuation.resume() }) else { return continuation.resume() }
             Task.detached {
-                try? await Task.sleep(for: .seconds(2))
+                try? await Task.sleep(for: waitBound)
                 if self.dequeue(id) { continuation.resume() }
             }
         }
@@ -670,11 +670,16 @@ let foundGames = [
 
 // MARK: - Waiting, bounded
 
-/// Waits on the main actor until `condition` holds, for up to two seconds: the view-models hear the
+/// How long a wait lasts before it gives up, so a regression fails instead of hanging. Generous, because
+/// a passing wait returns the moment its condition holds, and a cold CI runner can stall the whole test
+/// process for seconds before any wait looks at its clock (v0.1.0's first CI run, 2026-12-10).
+private let waitBound: Duration = .seconds(30)
+
+/// Waits on the main actor until `condition` holds, for up to thirty seconds: the view-models hear the
 /// session and the files on tasks of their own. True once it holds, false if it never did.
 @MainActor
 func eventually(_ condition: () -> Bool) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while !condition() {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -682,9 +687,9 @@ func eventually(_ condition: () -> Bool) async -> Bool {
     return true
 }
 
-/// Waits until `session` is followed, for up to two seconds.
+/// Waits until `session` is followed, for up to thirty seconds.
 func followed(_ session: FakePowerSession) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while await !session.isFollowed {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -692,9 +697,9 @@ func followed(_ session: FakePowerSession) async -> Bool {
     return true
 }
 
-/// Waits until `session` holds `count` power-ons, for up to two seconds.
+/// Waits until `session` holds `count` power-ons, for up to thirty seconds.
 func holding(_ count: Int, _ session: FakePowerSession) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while await session.heldCount < count {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -702,9 +707,9 @@ func holding(_ count: Int, _ session: FakePowerSession) async -> Bool {
     return true
 }
 
-/// Waits until `session` holds `count` stops, for up to two seconds.
+/// Waits until `session` holds `count` stops, for up to thirty seconds.
 func holdingStops(_ count: Int, _ session: FakePowerSession) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while await session.heldStopCount < count {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -712,9 +717,9 @@ func holdingStops(_ count: Int, _ session: FakePowerSession) async -> Bool {
     return true
 }
 
-/// Waits until `session` has recorded `count` calls of `call`, for up to two seconds.
+/// Waits until `session` has recorded `count` calls of `call`, for up to thirty seconds.
 func recorded(_ count: Int, _ call: FakePowerSession.Call, _ session: FakePowerSession) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while await session.controls.count(where: { $0 == call }) < count {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -722,9 +727,9 @@ func recorded(_ count: Int, _ call: FakePowerSession.Call, _ session: FakePowerS
     return true
 }
 
-/// Waits until `storage` holds `count` calls at its gate, for up to two seconds.
+/// Waits until `storage` holds `count` calls at its gate, for up to thirty seconds.
 func waiting(_ count: Int, _ storage: MemoryStorage) async -> Bool {
-    let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+    let deadline = ContinuousClock.now.advanced(by: waitBound)
     while storage.waitingCalls < count {
         guard ContinuousClock.now < deadline else { return false }
         try? await Task.sleep(for: .milliseconds(1))
@@ -732,26 +737,26 @@ func waiting(_ count: Int, _ storage: MemoryStorage) async -> Bool {
     return true
 }
 
-/// Whether the library's looks, adds and locates and both its jobs have settled within two seconds:
+/// Whether the library's looks, adds and locates and both its jobs have settled within thirty seconds:
 /// false, and the test failing instead of hanging, when they never do.
 @MainActor
 func settled(_ library: LibraryViewModel) async -> Bool {
     await finishes { await library.settled() }
 }
 
-/// Whether the scan has settled within two seconds.
+/// Whether the scan has settled within thirty seconds.
 @MainActor
 func settled(_ scan: ScanViewModel) async -> Bool {
     await finishes { await scan.settled() }
 }
 
-/// Whether the opening job and every stop it sent have settled within two seconds.
+/// Whether the opening job and every stop it sent have settled within thirty seconds.
 @MainActor
 func settled(_ opening: OpeningViewModel) async -> Bool {
     await finishes { await opening.settled() }
 }
 
-/// Whether `work` finishes within two seconds. It runs on a task of its own, left behind if it never
+/// Whether `work` finishes within thirty seconds. It runs on a task of its own, left behind if it never
 /// finishes, so the waiting can end.
 @MainActor
 private func finishes(_ work: @escaping @MainActor () async -> Void) async -> Bool {
