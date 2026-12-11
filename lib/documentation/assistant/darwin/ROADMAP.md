@@ -10,6 +10,19 @@ How we work: features are discussed in chat, written up here (and in [SPEC.md](S
 
 ## In progress
 
+### v0.2.0 — PS1 games boot
+
+- [ ] The CD-ROM drive and disc images, its timing fixed against psx-spx, test suites and SwanStation's recorded behaviour (ProjectPSX's known weak spot): its issue is [IST-11](https://quantumcompiler.atlassian.net/browse/IST-11) (6d); playing discs ([IST-14](https://quantumcompiler.atlassian.net/browse/IST-14) (5i))
+- [ ] The GTE, SPU and MDEC (MDEC timing fixed the same way); the SPU's issue is [IST-16](https://quantumcompiler.atlassian.net/browse/IST-16) (6i)
+- [ ] Pads and memory cards, through the GameController framework: pads on both ports, Bluetooth or USB ([IST-19](https://quantumcompiler.atlassian.net/browse/IST-19) (6e)), Controllers ([IST-21](https://quantumcompiler.atlassian.net/browse/IST-21) (5j)), memory cards ([IST-22](https://quantumcompiler.atlassian.net/browse/IST-22) (6f), [IST-5](https://quantumcompiler.atlassian.net/browse/IST-5) (5k))
+- [ ] Discs read in the library: the readers in a product ([IST-6](https://quantumcompiler.atlassian.net/browse/IST-6) (6c)), console, serial and PS2 refused ([IST-8](https://quantumcompiler.atlassian.net/browse/IST-8) (5h)). BIOS and game import through the file picker moved to v0.1.0 (5c, 5d; the user's call, 2026-11-21)
+- [ ] Save states, versioned ([ADR 0026](../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) §5): [IST-7](https://quantumcompiler.atlassian.net/browse/IST-7) (6g), [IST-10](https://quantumcompiler.atlassian.net/browse/IST-10) (5l)
+- [ ] The video standard, PAL or NTSC, paced and shown ([IST-13](https://quantumcompiler.atlassian.net/browse/IST-13) (6h))
+- [ ] The session runs any core, through one protocol at the frame boundary, ahead of the narrow-interface items ([IST-25](https://quantumcompiler.atlassian.net/browse/IST-25); the multi-system spike, 2026-12-10)
+- [ ] Gate: a PS1 game the user owns boots and plays in the macOS app (the user's run)
+
+## Shipped
+
 ### v0.1.0 — The first picture
 
 - [x] The GPU and its software rasterizer, ported from ProjectPSX (8a, from 6b's split: [Milestone AA](MILESTONES.md#milestone-aa--the-gpu-and-its-software-rasterizer))
@@ -19,8 +32,6 @@ How we work: features are discussed in chat, written up here (and in [SPEC.md](S
 - [x] The boot's guest RAM matching SwanStation's frame by frame, moved from v0.0.1's gate (the user's call, 2026-11-14): 8d, [Milestone AF](MILESTONES.md#milestone-af--the-boot-against-swanstation), each divergence left listed with its cause
 - [x] The app's design, its Today parts ([`design/darwin/`](../../design/darwin/README.md), 2026-11-21; BIOS and game import moved here from v0.2.0, the user's call, 2026-11-21): the design's tokens in `styles` (5a, shipped: [Milestone S](MILESTONES.md#milestone-s--the-designs-tokens-in-styles)), the console session and the player (5b, shipped: [Milestone U](MILESTONES.md#milestone-u--the-console-session-and-the-player)), first run and the BIOS (5c, shipped: [Milestone V](MILESTONES.md#milestone-v--first-run-and-the-bios)), the library of files with PS-EXEs that play (5d, shipped: [Milestone W](MILESTONES.md#milestone-w--the-library-of-files)), Settings and the other windows (5e, shipped: [Milestone X](MILESTONES.md#milestone-x--settings-the-menus-and-every-shortcut)), the personal build's Tools (5f, shipped: [Milestone Y](MILESTONES.md#milestone-y--the-personal-builds-tools-and-debug-drawer)), the picture on screen (5g, shipped: [Milestone AD](MILESTONES.md#milestone-ad--the-picture-on-screen))
 - [x] Gate: the BIOS's shell and a homebrew PS-EXE draw in the macOS app, VRAM matching SwanStation's frame by frame up to the sound chip's divergence. *Restated 2026-11-30 (the user's call): it read "VRAM matching SwanStation's frame by frame"; after 8d, VRAM matches from frame 0 to frames 201–255 on each of the user's 23 BIOS images, and the differences that follow come from the stubbed SPU, out of v0.1.0's scope until v0.3.0 ([Milestone AF](MILESTONES.md#milestone-af--the-boot-against-swanstation)). The drawing in the macOS app was the user's live check: on 2026-12-10 the user ran iStation Personal, which took their BIOS and drew its shell, and played a homebrew PS-EXE from ps1-tests, which drew too.*
-
-## Shipped
 
 ### v0.0.1 — JIT verified, both build routines, the R3000A boots the BIOS
 
@@ -46,17 +57,6 @@ Then the repository takes the layout and procedure of the user's Apogee reposito
 - [x] **Development runs on the personal channel** — personal builds get their own identity, "iStation Personal" ([Milestone R](MILESTONES.md#milestone-r--development-on-the-personal-channel))
 
 ## Planned
-
-### v0.2.0 — PS1 games boot
-
-- [ ] The CD-ROM drive and disc images, its timing fixed against psx-spx, test suites and SwanStation's recorded behaviour (ProjectPSX's known weak spot): its issue is [IST-11](https://quantumcompiler.atlassian.net/browse/IST-11) (6d); playing discs ([IST-14](https://quantumcompiler.atlassian.net/browse/IST-14) (5i))
-- [ ] The GTE, SPU and MDEC (MDEC timing fixed the same way); the SPU's issue is [IST-16](https://quantumcompiler.atlassian.net/browse/IST-16) (6i)
-- [ ] Pads and memory cards, through the GameController framework: pads on both ports, Bluetooth or USB ([IST-19](https://quantumcompiler.atlassian.net/browse/IST-19) (6e)), Controllers ([IST-21](https://quantumcompiler.atlassian.net/browse/IST-21) (5j)), memory cards ([IST-22](https://quantumcompiler.atlassian.net/browse/IST-22) (6f), [IST-5](https://quantumcompiler.atlassian.net/browse/IST-5) (5k))
-- [ ] Discs read in the library: the readers in a product ([IST-6](https://quantumcompiler.atlassian.net/browse/IST-6) (6c)), console, serial and PS2 refused ([IST-8](https://quantumcompiler.atlassian.net/browse/IST-8) (5h)). BIOS and game import through the file picker moved to v0.1.0 (5c, 5d; the user's call, 2026-11-21)
-- [ ] Save states, versioned ([ADR 0026](../../adrs/darwin/two-build-routines-and-tracekit-compiles-only-where-it-is-wanted.md) §5): [IST-7](https://quantumcompiler.atlassian.net/browse/IST-7) (6g), [IST-10](https://quantumcompiler.atlassian.net/browse/IST-10) (5l)
-- [ ] The video standard, PAL or NTSC, paced and shown ([IST-13](https://quantumcompiler.atlassian.net/browse/IST-13) (6h))
-- [ ] The session runs any core, through one protocol at the frame boundary, ahead of the narrow-interface items ([IST-25](https://quantumcompiler.atlassian.net/browse/IST-25); the multi-system spike, 2026-12-10)
-- [ ] Gate: a PS1 game the user owns boots and plays in the macOS app (the user's run)
 
 ### v0.3.0 — Metal, audio and input
 
