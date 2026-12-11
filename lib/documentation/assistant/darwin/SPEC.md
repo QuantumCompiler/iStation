@@ -10,6 +10,8 @@ The product spec: what iStation is, what it is for, and the principles that shap
 
 **iStation** is two native Apple apps with PlayStation emulators written in Swift — macOS (PS1 and PS2) and iOS (PS1) — ported from permissively licensed references and eligible for Apple's App Stores.
 
+*Revised 2026-12-10 (the user's call, after the multi-system spike): iStation grows, in stages, into a multi-system emulator and controller-first frontend for Sony, Nintendo and Microsoft consoles, on the same rules — every core written in Swift, ported from a permissively licensed reference or written from public documentation, and checked against black-box oracles. The PS1 on the App Stores (v1.0.0) stays the first release; the other systems follow ([Systems beyond the PlayStation](#systems-beyond-the-playstation)).*
+
 ## Background
 
 Playing PS1 and PS2 games on Apple devices means installing emulators whose licences keep them out of the App Stores. iStation began (2026-10-26) as a library and launcher in front of the user's installed DuckStation, PCSX2 and RPCS3. On 2026-11-07 the user re-envisioned it twice: first as Swift ports of GPL emulators, then — the plan that stands — as Swift ports of **permissively licensed** emulators, so the apps can ship on the App Stores. The more accurate GPL emulators are used only from the outside, as black-box oracles whose guest-visible behaviour is recorded and compared.
@@ -50,6 +52,26 @@ And at construction (2026-10-31), still standing: the four-layer architecture wi
 | PS2 | [Play!](https://github.com/jpd002/Play-) — C++, built-in high-level-emulated BIOS, a code generator (Play--CodeGen) with an AArch64 backend, already builds for macOS; with Play--Framework and Nuanceur | BSD (two-clause wording) | PCSX2 | macOS |
 | PS3 | — | — | — | out of scope |
 
+### Systems beyond the PlayStation
+
+*(Added 2026-12-10, the user's calls after the multi-system spike; the licences were read from each project's licence file that day.)*
+
+| System | Reference to port from | Its licence | Platforms |
+|---|---|---|---|
+| NES | ares, LaiNES or ANESE | ISC, BSD-2-Clause, MIT | macOS, iOS |
+| SNES | ares or LakeSnes | ISC, MIT | macOS, iOS |
+| Game Boy, Game Boy Color | ares or SkyEmu | ISC, MIT | macOS, iOS |
+| Game Boy Advance | ares or SkyEmu; the Cult-of-GBA BIOS | ISC, MIT; MIT | macOS, iOS |
+| Nintendo DS | SkyEmu, whose DS support its README calls beta | MIT | macOS, iOS, after a spike |
+| Nintendo 64 | ares or cen64 | ISC, BSD-3-Clause | macOS; iOS once an interpreter's speed is measured on an iPhone |
+| Xbox 360 | Xenia, which has an x64 backend only and no macOS support upstream | BSD-3-Clause | macOS, after a spike |
+| PSP, Wii, Xbox, PS3, PS Vita | none: every known emulator is GPL | — | macOS (PSP: iOS too if an interpreter is fast enough), from documentation |
+
+- **Swift ports only** (the user's call, 2026-12-10). A core arrives as a Swift port of its reference, as the PS1 did; no third-party C or C++ core is linked, and [ADR 0013](../../adrs/darwin/shipped-code-derives-only-from-permissive-references.md)'s allow-list stays empty. The reference for each system is chosen by that system's first issue.
+- **Systems with no permissive reference are reverse engineered** (the user's call, 2026-12-10): written from public documentation and from the behaviour of the hardware and of GPL emulators run unmodified as black-box oracles — guest-visible state only. Their source is never opened, read, disassembled or decompiled, exactly as for the PS1 and PS2. Each starts with a research task that says what documentation exists.
+- **One app, two ways in.** The controller-first frontend is a mode of the same apps, not a second product; systems a build cannot play are not shown.
+- **The user's folders are read, never written.** A games folder laid out by system (`roms/<system>/`, with EmulationStation's `gamelist.xml` and media folders) is read where the user keeps it; favourites, artwork caches and settings live in the app's own container.
+
 ### Porting
 
 - **Order:** the CPU interpreter, the memory map and the BIOS boot first; then the devices a picture needs; the software rasterizer before Metal; the interpreter before any code generator.
@@ -89,7 +111,7 @@ On the Mac App Store and the iOS App Store, eligible under App Review Guidelines
 
 - **Licensing.** iStation's own code is MIT. Code ported from ProjectPSX keeps its MIT notice; code from Play! and its libraries keeps their BSD notices; every app shows them in its acknowledgements screen ([ADR 0014](../../adrs/darwin/own-code-is-mit-and-derived-code-keeps-its-notice.md)). Every third-party dependency is audited before it is ported or linked: from Play-Dependencies, unrarsrc (a non-standard UnRAR licence) and the Windows-only libraries stay out; AltKit (an iOS JIT helper with no licence file) isn't needed; Apple frameworks and Swift packages are preferred.
 - **BIOS and games.** Never bundled, mirrored or downloaded: users import their own through a file picker. A PS1 high-level-emulated BIOS written from documentation is a possible later feature, so App Store users wouldn't need a dump; it must not be based on OpenBIOS. The PS2 uses Play!'s high-level-emulated BIOS.
-- **Branding.** No Sony logos or artwork; describe compatibility only ("plays PS2 games"). Run a trademark check on "iStation" before a public launch.
+- **Branding.** No Sony logos or artwork; describe compatibility only ("plays PS2 games"). *Revised 2026-12-10 (the default, after the multi-system spike): the same for Nintendo and Microsoft — makers and systems are named in plain text, no logo or console artwork is bundled, and a bezel is an image the user supplies.* Run a trademark check on "iStation" before a public launch.
 
 ## Non-goals
 
@@ -97,7 +119,9 @@ On the Mac App Store and the iOS App Store, eligible under App Review Guidelines
 
 - **Reading, opening or copying the source of any GPL emulator** — SwanStation, PCSX2, DuckStation, PCSX-Redux (including its OpenBIOS), Beetle PSX/Mednafen, PCSX-ReARMed, Avocado, RPCS3 — or transcribing their disassembled or decompiled code. Running them and recording guest-visible behaviour is fine.
 - **Bundling, mirroring or downloading Sony BIOS files or game images.**
-- **A PS3 core, for now.** Its open references are GPL, so it couldn't ship on the App Stores unless written from documentation alone; the narrow core interface keeps the door open.
+- **A PS3 core, for now.** Its open references are GPL, so it couldn't ship on the App Stores unless written from documentation alone; the narrow core interface keeps the door open. *Revised 2026-12-10 (the user's call): no longer a non-goal — the PS3, like the PSP, Wii, Xbox and PS Vita, is to be written from documentation and black-box observation ([Systems beyond the PlayStation](#systems-beyond-the-playstation)); none is scheduled before its research task reports.*
+- **Linking a third-party core's C or C++ code** (the user's call, 2026-12-10): cores are Swift ports.
+- **Writing into the user's games folders**, a `gamelist.xml` included.
 - **The PS2 on iOS**, which needs a code generator.
 - **Intel Macs.**
 - **Launching other emulators.** The library app and its launcher are retired (the user's call, 2026-11-07).
